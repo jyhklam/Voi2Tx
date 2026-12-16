@@ -590,4 +590,73 @@
     <string name="update_install_permission">Android will first ask you to allow Voi2Tx to install updates.</string>
     <string name="update_open_page">Open the release page</string>
     <string name="update_models_note">Updating the app keeps your data and downloaded models; models are updated separately.</string>
+    <!-- Phase 9: app lock -->
+    <string name="lock_title">Voi2Tx is locked</string>
+    <string name="lock_body">Unlock to see your notes. You can still record a quick voice note; it is saved without showing anything.</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_record">Record a quick note</string>
+    <string name="lock_stop_recording">Stop and save recording</string>
+    <string name="lock_prompt_title">Unlock Voi2Tx</string>
+    <string name="lock_prompt_subtitle">Use your fingerprint, face or screen lock</string>
+    <string name="lock_turn_on_subtitle">Confirm it works before turning the lock on</string>
+    <string name="lock_unavailable_turned_off">This phone no longer has a screen lock, so the app lock has been turned off. Set a screen lock in Android settings to use it again.</string>
+    <string name="lock_no_screen_lock">The app lock needs a screen lock (PIN, pattern, password) or biometrics set up on this phone.</string>
+    <string name="lock_switch">Lock Voi2Tx</string>
+    <string name="lock_explain">Asks for your phone\'s own fingerprint, face or screen lock when you open the app. It hides your notes from someone holding your unlocked phone; your data is already private to the app on the phone. It also hides the app\'s preview in recent apps on Android 13 and later.</string>
+    <string name="lock_after_title">Lock again after leaving the app for</string>
+    <plurals name="lock_after_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
+    <plurals name="lock_after_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <string name="privacy_title">Privacy and lock</string>
+    <string name="privacy_what_title">What stays on this phone</string>
+    <string name="privacy_what_body">Recordings, notes, transcripts and models stay in the app\'s private storage. Nothing is sent anywhere unless you choose an online AI provider, check for updates or download a model. There is no analytics or crash reporting service.</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_privacy_open">Privacy and app lock</string>
+    <string name="settings_diagnostics_open">Diagnostics</string>
+
+    <!-- Phase 9: diagnostics -->
+    <string name="diag_title">Diagnostics</string>
+    <string name="diag_master">Collect diagnostics on this phone</string>
+    <string name="diag_explain">Off unless you turn it on. Only numbers and short codes (like model names and error types) are recorded: never your notes, transcripts, prompts, places or keys. Nothing is sent anywhere; you choose whether to share a report.</string>
+    <string name="diag_categories">What to collect</string>
+    <string name="diag_cat_performance">Performance</string>
+    <string name="diag_cat_performance_body">How long transcription, sorting and search take. Kept 7 days, up to 50 MB</string>
+    <string name="diag_cat_logging">Logs</string>
+    <string name="diag_cat_logging_body">Errors and warnings from the app. Up to 20 MB</string>
+    <string name="diag_cat_usage">Usage counts</string>
+    <string name="diag_cat_usage_body">Which features you use, as counts of events. Up to 20 MB</string>
+    <string name="diag_cat_technical">Technical details</string>
+    <string name="diag_cat_technical_body">Model loading and job retries. Up to 20 MB</string>
+    <string name="diag_level">Log detail</string>
+    <string name="diag_level_error">Errors only</string>
+    <string name="diag_level_warn">Errors and warnings</string>
+    <string name="diag_level_info">Everything useful</string>
+    <string name="diag_collected">Collected data</string>
+    <string name="diag_collected_body">The report holds only what the switches above collected, the app version, the Android version and saved benchmarks.</string>
+    <string name="diag_export">Save a diagnostics report</string>
+    <string name="diag_clear">Clear diagnostics</string>
+    <string name="diag_clear_title">Clear diagnostics?</string>
+    <string name="diag_clear_body">Deletes everything collected and any saved benchmarks. Your notes, history and pending work are not touched.</string>
+    <string name="diag_cleared">Diagnostics cleared.</string>
+    <string name="diag_report_saved">Report saved.</string>
+    <string name="diag_report_failed">Could not save the report.</string>
+    <string name="bench_title">Speed benchmark</string>
+    <string name="bench_explain">Times each installed model on made-up input (tones, a fixed sentence, fixed examples). It measures speed only, not accuracy, and never reads your notes.</string>
+    <string name="bench_run">Run benchmark</string>
+    <string name="bench_save">Keep these results</string>
+    <string name="bench_saved">Results kept. They go in the diagnostics report.</string>
+    <string name="bench_not_kept">Results are forgotten when you leave this screen unless you keep them or save a report.</string>
+    <string name="bench_stt">Speech to text</string>
+    <string name="bench_llm">Language model</string>
+    <string name="bench_embed">Meaning search</string>
+    <string name="bench_not_installed">%1$s: no model installed</string>
+    <string name="bench_failed">%1$s: could not run</string>
+    <string name="bench_result_stt">%1$s: %2$.1f× real time (load %3$d ms, run %4$d ms)</string>
+    <string name="bench_result_llm">%1$s: %2$.1f characters a second (load %3$d ms, run %4$d ms)</string>
+    <string name="bench_result_embed">%1$s: %2$.1f sentences a second (load %3$d ms, run %4$d ms)</string>
 </resources>

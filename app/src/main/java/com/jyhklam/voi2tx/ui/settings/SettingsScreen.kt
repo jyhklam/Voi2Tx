@@ -71,6 +71,8 @@ fun SettingsScreen(
     onOpenStorage: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenUpdates: () -> Unit,
+    onOpenPrivacy: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -166,6 +168,14 @@ fun SettingsScreen(
                 Body(stringResource(R.string.settings_backup_body))
                 OutlinedButton(onClick = onOpenBackup, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.settings_backup_open))
+                }
+            }
+            Section(stringResource(R.string.settings_privacy)) {
+                OutlinedButton(onClick = onOpenPrivacy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.settings_privacy_open))
+                }
+                OutlinedButton(onClick = onOpenDiagnostics, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.settings_diagnostics_open))
                 }
             }
             Section(stringResource(R.string.settings_queue)) {

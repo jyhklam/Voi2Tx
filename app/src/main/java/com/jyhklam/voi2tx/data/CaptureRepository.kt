@@ -90,6 +90,7 @@ class CaptureRepository(
     /** Filing into a topic must never undo a save that already happened, so failures are swallowed here. */
     private suspend fun afterSave(id: String, fileAs: EntryType? = null) {
         runCatching { onSaved(id, fileAs) }
+        com.jyhklam.voi2tx.diagnostics.Monitor.usage("capture_saved")
     }
 
     /**

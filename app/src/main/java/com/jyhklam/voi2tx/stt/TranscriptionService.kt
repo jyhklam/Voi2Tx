@@ -84,7 +84,8 @@ class TranscriptionService(
                 val job = claim() ?: break
                 if (loaded == null || loaded.first.modelId != active.modelId || loaded.first.version != active.version) {
                     loaded?.second?.close()
-                    loaded = active to engine.load(models.file(active))
+                    loaded = active to com.jyhklam.voi2tx.diagnostics.Monitor.timed("stt", "model_load", mapOf("model" to active.modelId)) { engine.load(models.file(active)) }
+                    com.jyhklam.voi2tx.diagnostics.Monitor.technical("stt_model_loaded", mapOf("model" to active.modelId, "version" to active.version))
                 }
                 if (process(job, active, loaded.second, isStopped, onProgress)) done++
             }
@@ -136,6 +137,7 @@ class TranscriptionService(
         var detected: String? = null
         return try {
             val totalMillis = (capture.durationMillis ?: 0L).coerceAtLeast(1L)
+            val startedAt = clock()
             var offsetMillis = 0L
             decoder.decode(audio, CHUNK_SECONDS) { pcm ->
                 if (isStopped()) throw SttCancelledException()
@@ -160,6 +162,8 @@ class TranscriptionService(
                 createdAt = clock(),
             )
             finishSuccess(job, captureId, transcript, active)
+            com.jyhklam.voi2tx.diagnostics.Monitor.metric("stt", "transcribe", ((clock() - startedAt).toDouble()), "ms", mapOf("model" to active.modelId, "audio_ms" to totalMillis, "chunks" to texts.size))
+            com.jyhklam.voi2tx.diagnostics.Monitor.usage("transcribed")
             knowledge.fillFromTranscript(captureId, text)
             onProgress(100)
             true
@@ -179,6 +183,7 @@ class TranscriptionService(
                 is SttFailedException -> "STT"
                 else -> "DECODE"
             }
+            com.jyhklam.voi2tx.diagnostics.Monitor.log(com.jyhklam.voi2tx.diagnostics.LogLevel.ERROR, "stt", "transcribe_failed", mapOf("category" to category, "attempt" to job.attempt, "error" to e.javaClass.simpleName))
             val now = clock()
             jobs.updateJob(
                 job.copy(

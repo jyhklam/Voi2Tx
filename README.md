@@ -4,7 +4,7 @@ Voi2Tx is an Android app for capturing thoughts by voice or text with as little 
 It saves everything on your phone first and organises it with AI later.
 The full product plan is in the `Voi2Tx_*_v1.0.md` documents, and `AGENTS.md` holds the engineering rules.
 
-**Status:** early development (build phases 1 to 8 of 10 done). Not production ready.
+**Status:** early development (build phases 1 to 9 of 10 done). Not production ready.
 
 ## What works in this build
 
@@ -19,9 +19,11 @@ The full product plan is in the `Voi2Tx_*_v1.0.md` documents, and `AGENTS.md` ho
 - **Storage and retention:** see what uses space, folder by folder. Processed recordings are removed after 7 days by default (choose right away, 1, 7, 30, 90 days or never; topics and single recordings can keep audio longer). Audio is only removed once its transcript is saved and nothing about it is pending, failed or waiting for review; transcripts, notes and photos are never removed.
 - **Backup, restore and export:** a ZIP backup to a place you pick (photos included, recordings optional, unencrypted, with a checksum for every file). Restore checks the whole file first, shows what it holds, and keeps your current data until the restored data opens. Export to Markdown, JSON or CSV.
 - **Updates:** Settings, About checks GitHub for a newer version when you ask, verifies the download, and hands it to Android's installer for you to approve.
-- **Settings:** permissions, storage, backup, the processing queue, speech-to-text models, AI sorting, search and updates.
+- **App lock (optional):** asks for your fingerprint, face or screen lock when you open Voi2Tx and after it has been in the background for the time you choose. You can still record a quick note while it is locked.
+- **Diagnostics (optional, off by default):** local-only performance numbers, logs, usage counts and technical details, each with its own switch. Only numbers and short codes are recorded, never your notes or keys; nothing is sent anywhere. Save a report to share if you want help, clear it at any time, and run a speed benchmark of your installed models.
+- **Settings:** permissions, storage, backup, privacy and app lock, diagnostics, the processing queue, speech-to-text models, AI sorting, search and updates.
 
-Not built yet: app lock and the remaining privacy controls, diagnostics, asking by voice.
+Not built yet: asking the assistant by voice, and signed release builds.
 Those parts say so in the app.
 
 ## Install on your phone

@@ -21,6 +21,8 @@ class Voi2TxApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // Optional local diagnostics; everything stays off (nothing written) until switched on in Settings.
+        com.jyhklam.voi2tx.diagnostics.Monitor.sink = container.diagnostics
         appScope.launch {
             // After a restore: the restored data opened, so finish it (search rebuilt, provider key asked for again).
             if (RestoreSwap.awaitingFinish(container.restorePaths)) {

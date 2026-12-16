@@ -65,6 +65,49 @@ class AppPreferences(context: Context) {
         _retentionDays.value = days
     }
 
+    private val _diagnostics = MutableStateFlow(readDiagnostics())
+
+    /** Optional local diagnostics (R16). Never in backups: a restored phone starts with everything off. */
+    val diagnostics: StateFlow<com.jyhklam.voi2tx.diagnostics.DiagSettings> = _diagnostics
+
+    fun setDiagnostics(value: com.jyhklam.voi2tx.diagnostics.DiagSettings) {
+        prefs.edit()
+            .putBoolean(KEY_DIAG_MASTER, value.master)
+            .putStringSet(KEY_DIAG_CATEGORIES, value.categories.map { it.name }.toSet())
+            .putString(KEY_DIAG_LEVEL, value.level.name)
+            .apply()
+        _diagnostics.value = value
+    }
+
+    private fun readDiagnostics() = com.jyhklam.voi2tx.diagnostics.DiagSettings(
+        master = prefs.getBoolean(KEY_DIAG_MASTER, false),
+        categories = prefs.getStringSet(KEY_DIAG_CATEGORIES, emptySet()).orEmpty()
+            .mapNotNull { n -> com.jyhklam.voi2tx.diagnostics.DiagCategory.entries.firstOrNull { it.name == n } }.toSet(),
+        level = prefs.getString(KEY_DIAG_LEVEL, null)
+            ?.let { n -> com.jyhklam.voi2tx.diagnostics.LogLevel.entries.firstOrNull { it.name == n } }
+            ?: com.jyhklam.voi2tx.diagnostics.LogLevel.WARN,
+    )
+
+    private val _appLock = MutableStateFlow(prefs.getBoolean(KEY_LOCK, false))
+
+    /** Optional app lock (R15). Device-specific, so never in backups. */
+    val appLock: StateFlow<Boolean> = _appLock
+
+    private val _lockAfterSeconds = MutableStateFlow(prefs.getInt(KEY_LOCK_AFTER, 60))
+
+    /** How long the app may be in the background before it locks again. */
+    val lockAfterSeconds: StateFlow<Int> = _lockAfterSeconds
+
+    fun setAppLock(on: Boolean) {
+        prefs.edit().putBoolean(KEY_LOCK, on).apply()
+        _appLock.value = on
+    }
+
+    fun setLockAfterSeconds(seconds: Int) {
+        prefs.edit().putInt(KEY_LOCK_AFTER, seconds).apply()
+        _lockAfterSeconds.value = seconds
+    }
+
     /** Non-secret settings for a backup. The provider key lives in the secret store and is never included. */
     fun snapshot(): org.json.JSONObject = org.json.JSONObject().apply {
         prefs.all.forEach { (k, v) -> if (k in BACKED_UP && v != null) put(k, v) }
@@ -104,6 +147,11 @@ class AppPreferences(context: Context) {
         const val KEY_PROVIDER_MODEL = "ai.provider.model"
         const val KEY_PROVIDER_SELF = "ai.provider.selfHosted"
         const val KEY_RETENTION_DAYS = "storage.retentionDays"
+        const val KEY_DIAG_MASTER = "diagnostics.master"
+        const val KEY_DIAG_CATEGORIES = "diagnostics.categories"
+        const val KEY_DIAG_LEVEL = "diagnostics.level"
+        const val KEY_LOCK = "security.appLock"
+        const val KEY_LOCK_AFTER = "security.lockAfterSeconds"
         private val BACKED_UP = setOf(
             KEY_STT_LANGUAGE, KEY_WIFI_ONLY, KEY_AI_MODE, KEY_PROVIDER_KIND, KEY_PROVIDER_URL, KEY_PROVIDER_MODEL, KEY_PROVIDER_SELF, KEY_RETENTION_DAYS,
         )

@@ -20,8 +20,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // versionCode must increase with every release that users install.
-        versionCode = 8
-        versionName = "0.8.0"
+        versionCode = 9
+        versionName = "0.9.0"
 
         // On-device speech-to-text (whisper.cpp) is built for 64-bit ARM phones only.
         ndk { abiFilters += "arm64-v8a" }
@@ -126,6 +126,7 @@ ksp {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.biometric)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)

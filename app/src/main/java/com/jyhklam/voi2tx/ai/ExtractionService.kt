@@ -146,7 +146,7 @@ class ExtractionService(
 
         val req = buildRequest(capture, text, topics.filter { provider.allows(listOf(it.policy())) }, contextTopicIds.firstOrNull())
         val extraction = try {
-            ExtractionContract.parse(provider.extract(req, isStopped), req)
+            com.jyhklam.voi2tx.diagnostics.Monitor.timed("ai", "extract", mapOf("provider" to provider.kind)) { ExtractionContract.parse(provider.extract(req, isStopped), req) }
         } catch (e: LlmCancelledException) {
             requeue(job)
             return Outcome.STOPPED
@@ -306,6 +306,7 @@ class ExtractionService(
 
     private suspend fun fail(job: JobEntity, category: String, retryable: Boolean) {
         val permanent = !retryable || job.attempt >= MAX_ATTEMPTS
+        com.jyhklam.voi2tx.diagnostics.Monitor.log(if (permanent) com.jyhklam.voi2tx.diagnostics.LogLevel.ERROR else com.jyhklam.voi2tx.diagnostics.LogLevel.WARN, "ai", "extract_failed", mapOf("category" to category, "attempt" to job.attempt, "permanent" to permanent))
         val now = clock()
         jobs.updateJob(
             job.copy(

@@ -106,9 +106,38 @@ class AppContainer(context: Context) {
     val exporter = Exporter(database, versionName)
     val updates = UpdateChecker(UrlConnectionSource(), versionName, development = context.packageName.endsWith(".dev"))
     val updateDir = File(context.filesDir, "downloads/pending/update")
+    val diagnostics = com.jyhklam.voi2tx.diagnostics.Diagnostics(storage, settings = { preferences.diagnostics.value })
+    val appLock = com.jyhklam.voi2tx.security.AppLock(
+        enabled = { preferences.appLock.value },
+        lockAfterMillis = { preferences.lockAfterSeconds.value * 1000L },
+    )
 
     /** One local language model in memory at a time: sorting and the assistant take turns. */
     private val localModelLock = Mutex()
+    val diagnosticsReport = com.jyhklam.voi2tx.diagnostics.DiagnosticsReport(
+        diagnostics, settings = { preferences.diagnostics.value },
+        device = com.jyhklam.voi2tx.diagnostics.DeviceFacts(android.os.Build.VERSION.SDK_INT, android.os.Build.SUPPORTED_ABIS.toList(), versionName),
+    )
+    val benchmark = com.jyhklam.voi2tx.diagnostics.Benchmark(
+        stt = {
+            models.active(ModelTask.STT)?.takeIf { sttEngine.problem() == null }
+                ?.let { com.jyhklam.voi2tx.diagnostics.Loaded("${it.modelId}@${it.version}", sttEngine.load(models.file(it))) }
+        },
+        llm = {
+            models.active(ModelTask.LLM)?.takeIf { llmEngine.problem() == null }?.let { row ->
+                // Waits for sorting or the assistant to finish with the model, then holds the turn while it runs.
+                localModelLock.lock()
+                val model = try { llmEngine.load(models.file(row)) } catch (e: Throwable) { localModelLock.unlock(); throw e }
+                com.jyhklam.voi2tx.diagnostics.Loaded("${row.modelId}@${row.version}", object : com.jyhklam.voi2tx.ai.LlmModel by model {
+                    override fun close() { try { model.close() } finally { localModelLock.unlock() } }
+                })
+            }
+        },
+        embedder = {
+            models.active(ModelTask.EMBEDDING)?.takeIf { llmEngine.problem() == null }
+                ?.let { com.jyhklam.voi2tx.diagnostics.Loaded("${it.modelId}@${it.version}", llmEngine.loadEmbedder(models.file(it))) }
+        },
+    )
     val captures = CaptureRepository(database.captureDao(), storage, onSaved = { id, type ->
         if (type == EntryType.TASK) tasks.fileCaptureAsTask(id) else knowledge.fileContextCapture(id, type ?: EntryType.NOTE)
         // Voice goes to speech-to-text; text goes straight to AI sorting (a no-op while AI is off).

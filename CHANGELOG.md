@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.9.0 (development build)
+
+Build phase 9 (controls). Lock the app, and see how it is running without anything leaving the phone.
+
+### Added
+- App lock (Settings, Privacy and app lock), off by default. When on, Voi2Tx asks for the phone's own fingerprint, face or screen lock at start and after it has been in the background for 30 seconds, 1, 5 or 15 minutes (1 minute by default). Turning it on first checks that the phone's lock works, and if the phone's screen lock is later removed the app lock turns itself off rather than lock you out. Turning or unfolding the phone does not lock it. (R15)
+- While locked, the lock screen covers everything (also for screen readers) and offers only Unlock and quick capture: Record a quick note, or Stop and save while recording. On Android 13 and later the app's preview is hidden from recent apps while the lock is on. (R15)
+- Diagnostics (Settings, Diagnostics): a master switch and one switch each for performance, logs, usage counts and technical details, all off by default. Each writes only to its own folder, only while both switches are on, and stops at once when turned off. Every value is filtered: only numbers, true/false and short codes such as model names and error types are kept, and anything that looks like a key is dropped, so notes, transcripts, prompts, places and keys cannot be recorded. Logs are capped at 20 MB; performance data at 7 days and 50 MB. (R16)
+- Instrumented: speech-to-text (model load and transcription time, failures by category), AI sorting (time, failures by category), search (time, number of results), the assistant (time) and captures (counts).
+- Save a diagnostics report: the app and Android versions, processor type, switch settings, folder sizes, saved benchmarks and what was collected, each line checked again on the way out. Clear removes everything collected and any saved benchmarks; notes, history and pending work are untouched. Nothing is ever sent anywhere. (R16)
+- Speed benchmark: times each installed model on fixed made-up input (ten seconds of tones for speech-to-text, one fixed prompt for the language model, eight fixed sentences for meaning search). Speed only, never your notes. Results are forgotten unless you keep them or save a report.
+- 7 new tests: nothing written while off, each category in its own folder, stopping when turned off, caps (T18); a provider key and note text never reach logs, backups, exports or reports (T17); report contents, clearing and the benchmark (T19); instructions inside a note cannot change records, with an invented topic, cut-off JSON or a new topic (T24); the app lock timing.
+
+### Changed
+- Tests no longer download Robolectric's Android runtime while running; it is fetched and cached by Gradle with the other dependencies. (A network failure there stopped the first 0.8.0 CI run.)
+
+### Known limitations
+- The app lock hides your notes from someone holding your unlocked phone; it does not add encryption. Your data is protected by Android's app sandbox.
+- Not yet tested on a phone.
+
 ## 0.8.0 (development build)
 
 Build phase 8 (maintenance). Keep the phone tidy, back everything up, move to another phone, export, and update the app.

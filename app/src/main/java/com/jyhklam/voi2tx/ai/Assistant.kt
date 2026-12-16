@@ -180,6 +180,11 @@ class AssistantService(
 
     /** Answers [question] and stores both sides. Never throws for model problems: they become a FAILED answer. */
     suspend fun ask(conversationId: String, question: String, isCancelled: () -> Boolean = { false }): AssistantMessageEntity {
+        com.jyhklam.voi2tx.diagnostics.Monitor.usage("assistant_asked")
+        return com.jyhklam.voi2tx.diagnostics.Monitor.timed("assistant", "answer") { askInner(conversationId, question, isCancelled) }
+    }
+
+    private suspend fun askInner(conversationId: String, question: String, isCancelled: () -> Boolean): AssistantMessageEntity {
         val q = question.trim().take(MAX_QUESTION)
         require(q.isNotEmpty()) { "Empty question" }
         val history = dao.recentMessages(conversationId, HISTORY_MESSAGES).reversed()

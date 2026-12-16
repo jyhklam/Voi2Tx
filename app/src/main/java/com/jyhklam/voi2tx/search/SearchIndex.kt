@@ -236,6 +236,14 @@ class SearchIndex(
     // ---------- Searching ----------
 
     suspend fun search(query: String, filters: SearchFilters = SearchFilters(), limit: Int = DEFAULT_LIMIT): SearchResults {
+        val started = System.nanoTime()
+        return searchInner(query, filters, limit).also { r ->
+            com.jyhklam.voi2tx.diagnostics.Monitor.metric("search", "query", (System.nanoTime() - started) / 1e6, "ms", mapOf("results" to r.hits.size, "meaning" to r.meaningUsed))
+            com.jyhklam.voi2tx.diagnostics.Monitor.usage("searched")
+        }
+    }
+
+    private suspend fun searchInner(query: String, filters: SearchFilters, limit: Int): SearchResults {
         syncIfChanged()
         val terms = SearchText.terms(query)
         if (terms.isEmpty()) return SearchResults(emptyList(), meaningUsed = false, broadened = false)

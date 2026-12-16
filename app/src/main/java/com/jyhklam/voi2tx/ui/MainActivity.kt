@@ -10,6 +10,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -98,7 +100,7 @@ private val PreparedPhotoSaver = listSaver<PreparedPhoto?, String>(
     restore = { l -> if (l.size == 4) PreparedPhoto(l[0], l[1], l[2], l[3].toBoolean()) else null },
 )
 
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.fragment.app.FragmentActivity() {
     /** Action from a widget, tile or shortcut, waiting to be handled by the UI. */
     private val launchAction = MutableStateFlow<String?>(null)
 
@@ -111,9 +113,39 @@ class MainActivity : ComponentActivity() {
             Voi2TxTheme {
                 val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.captures, container.knowledge, container.tasks))
                 val action by launchAction.collectAsStateWithLifecycle()
-                App(vm, container, action, consumeAction = { launchAction.value = null })
+                val locked by container.appLock.locked.collectAsStateWithLifecycle()
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                    // While locked, the app underneath is hidden from screen readers as well as from view.
+                    androidx.compose.foundation.layout.Box(
+                        if (locked) androidx.compose.ui.Modifier.clearAndSetSemantics { } else androidx.compose.ui.Modifier,
+                    ) {
+                        App(vm, container, action, consumeAction = { launchAction.value = null })
+                    }
+                    if (locked) {
+                        com.jyhklam.voi2tx.ui.security.LockScreen(
+                            activity = this@MainActivity,
+                            lock = container.appLock,
+                            preferences = container.preferences,
+                            onRecord = { launchAction.value = com.jyhklam.voi2tx.capture.CaptureIntents.ACTION_RECORD },
+                        )
+                    }
+                }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val container = (application as Voi2TxApp).container
+        container.appLock.onForeground()
+        // With the lock on, the app's screen is not kept as a preview in the recent apps list (Android 13+).
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!container.preferences.appLock.value)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Turning or unfolding the phone recreates the activity; that is not leaving the app.
+        if (!isChangingConfigurations) (application as Voi2TxApp).container.appLock.onBackground()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -331,6 +363,8 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                             onOpenStorage = { open("storage") },
                             onOpenBackup = { open("backup") },
                             onOpenUpdates = { open("updates") },
+                            onOpenPrivacy = { open("privacy") },
+                            onOpenDiagnostics = { open("diagnostics") },
                             onBack = ::back,
                             modifier = m,
                         )
@@ -345,6 +379,21 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                             backup = container.backup,
                             restore = container.restore,
                             exporter = container.exporter,
+                            onBack = ::back,
+                            modifier = m,
+                        )
+                        route == "privacy" -> com.jyhklam.voi2tx.ui.security.PrivacyScreen(
+                            activity = context as androidx.fragment.app.FragmentActivity,
+                            preferences = container.preferences,
+                            lock = container.appLock,
+                            onBack = ::back,
+                            modifier = m,
+                        )
+                        route == "diagnostics" -> com.jyhklam.voi2tx.ui.security.DiagnosticsScreen(
+                            preferences = container.preferences,
+                            diagnostics = container.diagnostics,
+                            report = container.diagnosticsReport,
+                            benchmark = container.benchmark,
                             onBack = ::back,
                             modifier = m,
                         )
