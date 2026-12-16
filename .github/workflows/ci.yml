@@ -1,0 +1,56 @@
+name: CI
+
+# Lint, unit tests and a debug APK for every push and pull request.
+# No signing secrets are available here, so untrusted pull requests cannot reach them.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Also validates gradle/wrapper/gradle-wrapper.jar against Gradle's published checksums.
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Lint, unit tests and debug APK
+        run: ./gradlew --stacktrace lintDebug testDebugUnitTest assembleDebug
+
+      - name: Check the APK carries no model weights or key files
+        run: |
+          if unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -iE '\.(gguf|onnx|tflite|safetensors|jks|keystore)$'; then
+            echo "::error::APK contains model weights or key material"; exit 1
+          fi
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: voi2tx-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+
+      - name: Upload test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            app/build/reports/
+            app/build/test-results/
+          retention-days: 14

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Voi2Tx</string>
+    <string name="tap_to_record">Tap to record</string>
+    <string name="tap_to_record_hint">Speak in English, Bahasa Melayu or 中文. It is saved on your phone first.</string>
+    <string name="type_note">Type</string>
+    <string name="just_captured">Just captured</string>
+    <string name="nothing_captured">Nothing yet. Tap the mic and start talking.</string>
+    <string name="recording">Recording</string>
+    <string name="paused">Paused</string>
+    <string name="stop_and_save">Stop &amp; save</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="discard">Discard</string>
+    <string name="discard_title">Discard this recording?</string>
+    <string name="discard_body">The audio recorded so far will be deleted from your phone.</string>
+    <string name="keep_recording">Keep recording</string>
+    <string name="saving_hint">Saving to your phone as you speak. You can lock the screen.</string>
+    <string name="saved">Saved</string>
+    <string name="saved_hint">On your phone. You can close the app now.</string>
+    <string name="record_another">Record another</string>
+    <string name="done">Done</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="type_hint">Type anything…</string>
+    <string name="mic_permission_needed">Voi2Tx needs microphone access to record. You can still type notes.</string>
+    <string name="status_saved">Saved</string>
+    <string name="status_interrupted">Saved · interrupted</string>
+    <string name="processing_later">Speech-to-text and AI sorting come in a later update. Your recordings and notes are kept safely on the phone until then.</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_topics">Topics</string>
+    <string name="tab_tasks">Tasks</string>
+    <string name="tab_assistant">Assistant</string>
+    <string name="not_built_yet_title">Not built yet</string>
+    <string name="topics_later">Topics arrive in build phase 5. Everything you capture now will be sorted into topics then.</string>
+    <string name="tasks_later">Tasks and reminders arrive in build phase 6.</string>
+    <string name="assistant_later">The assistant arrives in build phase 7, after speech-to-text and search.</string>
+    <string name="notif_channel_recording">Recording</string>
+    <string name="notif_recording_title">Voi2Tx is recording</string>
+    <string name="notif_paused_title">Voi2Tx recording paused</string>
+    <string name="play">Play</string>
+    <string name="stop">Stop</string>
+    <string name="voice_note">Voice note</string>
+</resources>

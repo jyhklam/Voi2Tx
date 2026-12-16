@@ -1,0 +1,24 @@
+# Gradle / Android Studio
+.gradle/
+build/
+/local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Never commit signing material or secrets
+*.jks
+*.keystore
+keystore.properties
+*.p12
+.env
+
+# Never commit model weights (AGENTS.md)
+*.gguf
+*.onnx
+*.tflite
+*.bin
+/models/

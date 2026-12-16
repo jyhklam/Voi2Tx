@@ -1,0 +1,120 @@
+name: Release APK
+
+# Builds the APK and publishes it on the repository's Releases page.
+#   - Push a tag like v0.1.0, or run this workflow by hand from the Actions tab.
+#   - The tag must match versionName in app/build.gradle.kts.
+#   - With the signing secrets set, it publishes a signed release APK.
+#     Without them, it publishes a debug-signed development build marked as a pre-release.
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # needed to create the release; nothing else
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    env:
+      HAS_SIGNING_KEY: ${{ secrets.VOI2TX_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Work out the version and tag
+        id: version
+        run: |
+          VERSION=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          TAG="v${VERSION}"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "${TAG}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match versionName ${VERSION}"; exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Lint and unit tests
+        run: ./gradlew --stacktrace lintDebug testDebugUnitTest
+
+      - name: Build signed release APK
+        if: env.HAS_SIGNING_KEY == 'true'
+        env:
+          VOI2TX_KEYSTORE_BASE64: ${{ secrets.VOI2TX_KEYSTORE_BASE64 }}
+          VOI2TX_KEYSTORE_PASSWORD: ${{ secrets.VOI2TX_KEYSTORE_PASSWORD }}
+          VOI2TX_KEY_ALIAS: ${{ secrets.VOI2TX_KEY_ALIAS }}
+          VOI2TX_KEY_PASSWORD: ${{ secrets.VOI2TX_KEY_PASSWORD }}
+        run: |
+          export VOI2TX_KEYSTORE_FILE="${RUNNER_TEMP}/voi2tx-release.jks"
+          echo "${VOI2TX_KEYSTORE_BASE64}" | base64 --decode > "${VOI2TX_KEYSTORE_FILE}"
+          ./gradlew --stacktrace assembleRelease
+          rm -f "${VOI2TX_KEYSTORE_FILE}"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/Voi2Tx-${{ steps.version.outputs.tag }}.apk"
+          echo "PRERELEASE=false" >> "$GITHUB_ENV"
+
+      - name: Build development APK (no signing key configured)
+        if: env.HAS_SIGNING_KEY != 'true'
+        run: |
+          ./gradlew --stacktrace assembleDebug
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/Voi2Tx-${{ steps.version.outputs.tag }}-dev.apk"
+          echo "PRERELEASE=true" >> "$GITHUB_ENV"
+
+      - name: Verify the APK
+        run: |
+          APK=$(ls dist/*.apk)
+          if unzip -l "$APK" | grep -iE '\.(gguf|onnx|tflite|safetensors|jks|keystore)$'; then
+            echo "::error::APK contains model weights or key material"; exit 1
+          fi
+          APKSIGNER=$(ls "${ANDROID_HOME}"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs "$APK" | grep -E 'Signer #1 certificate (DN|SHA-256)' | tee dist/signing.txt
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Write release notes
+        run: |
+          {
+            echo "Voi2Tx ${{ steps.version.outputs.tag }}"
+            echo
+            if [ "${PRERELEASE}" = "true" ]; then
+              echo "**Development build (pre-release).** Signed with a temporary debug key and installed as a separate app called Voi2Tx (package \`com.jyhklam.voi2tx.dev\`)."
+              echo "A newer development build may need you to uninstall this one first, which deletes its notes and recordings."
+              echo
+            fi
+            echo "See CHANGELOG.md for what is included."
+            echo
+            echo "SHA-256:"
+            echo '```'
+            cat dist/SHA256SUMS.txt
+            echo '```'
+            echo
+            echo "Signing certificate:"
+            echo '```'
+            cat dist/signing.txt
+            echo '```'
+          } > dist/notes.md
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          FLAGS=""
+          if [ "${PRERELEASE}" = "true" ]; then FLAGS="--prerelease"; fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.apk dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" dist/*.apk dist/SHA256SUMS.txt \
+              --title "Voi2Tx ${TAG}" --notes-file dist/notes.md --target "${GITHUB_SHA}" $FLAGS
+          fi
