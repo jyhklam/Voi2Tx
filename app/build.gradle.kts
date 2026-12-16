@@ -66,6 +66,9 @@ android {
         checkReleaseBuilds = false
         // Versions are pinned on purpose (see gradle/libs.versions.toml); upgrades are deliberate steps.
         disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable")
+        // targetSdk 35 (Android 15) is deliberate: it is the newest API level AGP 8.7.3 supports and
+        // what the test phone runs. Raise it together with AGP, after testing on a device.
+        disable += "OldTargetApi"
     }
 }
 
