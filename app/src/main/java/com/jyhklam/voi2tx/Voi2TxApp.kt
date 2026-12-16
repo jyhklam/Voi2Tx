@@ -1,6 +1,7 @@
 package com.jyhklam.voi2tx
 
 import android.app.Application
+import com.jyhklam.voi2tx.capture.CaptureIntents
 import com.jyhklam.voi2tx.recording.RecordingController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,9 @@ class Voi2TxApp : Application() {
         container = AppContainer(this)
         appScope.launch {
             container.captures.recoverInterruptedRecordings { id -> RecordingController.isRecording(id) }
+            // Process start: any camera photo reserved earlier is settled (kept if the camera wrote it).
+            container.captures.recoverPreparedPhotos { false }
         }
+        CaptureIntents.publishShortcuts(this)
     }
 }

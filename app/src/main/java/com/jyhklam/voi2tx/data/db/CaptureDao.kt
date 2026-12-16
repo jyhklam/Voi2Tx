@@ -17,7 +17,14 @@ data class CaptureWithAudio(
     val durationMillis: Long?,
     val interrupted: Boolean,
     val audioPath: String?,
+    /** Photo paths in the attachments root, joined with '|'. */
+    val photoPaths: String?,
+    val placeLabel: String?,
+    val placeLatitude: Double?,
+    val placeLongitude: Double?,
 )
+
+data class JobCount(val kind: String, val state: String, val count: Int)
 
 @Dao
 interface CaptureDao {
@@ -37,8 +44,11 @@ interface CaptureDao {
     @Query(
         """
         SELECT c.id, c.kind, c.state, c.capturedAt, c.zone, c.sourceText, c.durationMillis, c.interrupted,
-               (SELECT a.path FROM media_asset a WHERE a.captureId = c.id AND a.kind = 'AUDIO' AND a.removedAt IS NULL LIMIT 1) AS audioPath
+               (SELECT a.path FROM media_asset a WHERE a.captureId = c.id AND a.kind = 'AUDIO' AND a.removedAt IS NULL LIMIT 1) AS audioPath,
+               (SELECT group_concat(p.path, '|') FROM media_asset p WHERE p.captureId = c.id AND p.kind = 'PHOTO' AND p.removedAt IS NULL) AS photoPaths,
+               l.label AS placeLabel, l.latitude AS placeLatitude, l.longitude AS placeLongitude
         FROM capture c
+        LEFT JOIN location l ON l.id = (SELECT l2.id FROM location l2 WHERE l2.captureId = c.id ORDER BY l2.timestamp DESC LIMIT 1)
         WHERE c.deletedAt IS NULL AND c.state != 'CANCELED'
         ORDER BY c.capturedAt DESC
         LIMIT :limit
@@ -63,4 +73,69 @@ interface CaptureDao {
 
     @Query("UPDATE media_asset SET status = 'REMOVED', removedAt = :now WHERE captureId = :captureId")
     suspend fun markAssetsRemoved(captureId: String, now: Long)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertLocation(location: LocationEntity)
+
+    @Query("SELECT * FROM location WHERE captureId = :captureId ORDER BY timestamp DESC")
+    suspend fun locationsFor(captureId: String): List<LocationEntity>
+
+    @Query("SELECT * FROM capture WHERE id = :id")
+    suspend fun capture(id: String): CaptureEntity?
+
+    @Query("UPDATE media_asset SET status = :status, bytes = :bytes WHERE id = :assetId")
+    suspend fun updateAsset(assetId: String, status: String, bytes: Long)
+
+    @Query("DELETE FROM media_asset WHERE id = :assetId AND status = 'PREPARING'")
+    suspend fun deletePreparingAsset(assetId: String)
+
+    @Query("SELECT * FROM media_asset WHERE status = 'PREPARING'")
+    suspend fun preparingAssets(): List<MediaAssetEntity>
+
+    /** Ignores a second job with the same idempotency key: enqueueing is safe to repeat. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertJob(job: JobEntity): Long
+
+    @Query("SELECT * FROM job WHERE captureId = :captureId")
+    suspend fun jobsFor(captureId: String): List<JobEntity>
+
+    @Query("UPDATE job SET state = 'CANCELED', updatedAt = :now WHERE captureId = :captureId AND state IN ('WAITING', 'READY', 'FAILED_RETRYABLE')")
+    suspend fun cancelJobsFor(captureId: String, now: Long)
+
+    @Query("SELECT kind, state, COUNT(*) AS count FROM job GROUP BY kind, state")
+    fun observeJobCounts(): Flow<List<JobCount>>
+
+    /** Marks a recording saved and queues its transcription in one transaction. */
+    @Transaction
+    suspend fun finishVoice(id: String, bytes: Long, durationMillis: Long, interrupted: Boolean, job: JobEntity) {
+        finishAudio(id, status = "PENDING", bytes = bytes, durationMillis = durationMillis)
+        finish(id, "SAVED", durationMillis, interrupted)
+        insertJob(job)
+    }
+
+    @Transaction
+    suspend fun insertCaptureWithJob(capture: CaptureEntity, job: JobEntity) {
+        insertCapture(capture)
+        insertJob(job)
+    }
+
+    @Transaction
+    suspend fun discard(id: String, now: Long) {
+        markAssetsRemoved(id, now)
+        cancel(id, now)
+        cancelJobsFor(id, now)
+    }
+
+    /** Adds a photo, creating its photo-only capture first when [capture] is given. */
+    @Transaction
+    suspend fun insertPhoto(capture: CaptureEntity?, asset: MediaAssetEntity) {
+        if (capture != null) insertCapture(capture)
+        insertAsset(asset)
+    }
+
+    @Transaction
+    suspend fun dropPreparedPhoto(assetId: String, captureIdToCancel: String?, now: Long) {
+        deletePreparingAsset(assetId)
+        if (captureIdToCancel != null) cancel(captureIdToCancel, now)
+    }
 }

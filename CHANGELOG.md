@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.0 (development build)
+
+Build phase 2 (capture), completing it.
+
+### Changed
+- Home: the record button now sits in the exact centre of the screen, with "Tap to record" and the hint above it. Quick actions and recent captures sit below it. On short screens the button shrinks so the text still fits. (R01, R02)
+
+### Added
+- Photos: take one with the camera app or pick from the gallery, either on its own (Home, Photo) or attached to a recording you just saved. Photos are copied into Voi2Tx's private storage, so deleting the original does not lose them. No camera or storage permission is needed. (R05)
+- Places: add where a capture was made after recording, as a typed label, a one-off approximate location, or both. Location permission is asked only when you tap "Use current location", and the app never tracks location in the background. (R05, R16)
+- Quick capture from outside the app: a home-screen widget (Record and Type), a Quick Settings tile ("Record note"), and long-press shortcuts on the app icon. (R01)
+- Settings: recording format, quick-capture help, permission status with a link to Android settings, measured storage use by category, the processing queue, and version information. Everything shown is real. (R13, R16)
+- Processing queue: every saved recording and note gets a durable job (speech-to-text or AI sorting), with an idempotency key so it is never queued twice. Jobs wait safely until speech-to-text and AI arrive in later phases. (R06, R12)
+- Database schema version 2: adds `location` and `job` tables through an automatic, non-destructive migration from version 1. (R17)
+- Tests run on the JVM with Robolectric: saving before AI, crash recovery, discard, camera and gallery photos, places, the queue, the v1 to v2 upgrade with data intact, and the centred Home layout. 17 tests in total. (T02, T03, T14, T22, T23)
+
+### Known limitations
+- Still not tested on a physical device. Camera, gallery, location, widget and tile need checking on the Honor Magic V3.
+- Development pre-releases are signed with a key that changes between builds, so Android refuses to install 0.2.0 over 0.1.0. Uninstall the old version first (this deletes its test data), or set up the signing secrets described in the README so future updates install in place.
+- Photos and places can be added only right after recording or as a new photo capture. Adding them to older captures comes with the capture detail view.
+
 ## 0.1.0 (development build)
 
 Build phase 1 (foundation), plus the first part of phase 2 (voice and text capture), so there is something useful to install.

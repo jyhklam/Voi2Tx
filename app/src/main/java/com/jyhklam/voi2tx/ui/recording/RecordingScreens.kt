@@ -19,6 +19,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jyhklam.voi2tx.R
+import com.jyhklam.voi2tx.domain.Capture
 import com.jyhklam.voi2tx.recording.RecordingState
 import com.jyhklam.voi2tx.ui.common.formatDuration
 import com.jyhklam.voi2tx.ui.common.formatTimer
@@ -143,7 +145,15 @@ private fun RoundAction(icon: Int, label: String, size: Int, primary: Boolean = 
 }
 
 @Composable
-fun SavedScreen(durationMillis: Long, onRecordAnother: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
+fun SavedScreen(
+    durationMillis: Long,
+    capture: Capture?,
+    onAddPhoto: () -> Unit,
+    onAddPlace: () -> Unit,
+    onRecordAnother: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -160,6 +170,28 @@ fun SavedScreen(durationMillis: Long, onRecordAnother: () -> Unit, onDone: () ->
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        val extras = buildList {
+            if (capture != null && capture.photoPaths.isNotEmpty()) add("+" + capture.photoPaths.size + " " + stringResource(R.string.photo).lowercase())
+            capture?.placeLabel?.let { add(it) }
+        }
+        if (extras.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text(extras.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+        }
+        Spacer(Modifier.height(20.dp))
+        // Optional context for this recording. Nothing here is required to keep it.
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = onAddPhoto, modifier = Modifier.height(48.dp)) {
+                Icon(painterResource(R.drawable.ic_camera), contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.add_photo))
+            }
+            OutlinedButton(onClick = onAddPlace, modifier = Modifier.height(48.dp)) {
+                Icon(painterResource(R.drawable.ic_place), contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.add_place))
+            }
+        }
         Spacer(Modifier.weight(1f))
         Button(onClick = onRecordAnother, modifier = Modifier.fillMaxWidth().height(64.dp)) {
             Icon(painterResource(R.drawable.ic_mic), contentDescription = null, tint = Color.White)

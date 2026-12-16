@@ -65,3 +65,66 @@ data class MediaAssetEntity(
     val expiresAt: Long?,
     val removedAt: Long?,
 )
+
+/**
+ * Where a capture was made (schema v2). Either a typed label, or a one-shot device fix the user
+ * asked for, or both. Never tracked continuously (Master Build Prompt §4).
+ */
+@Entity(
+    tableName = "location",
+    foreignKeys = [
+        ForeignKey(
+            entity = CaptureEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["captureId"],
+            onDelete = ForeignKey.RESTRICT,
+        ),
+    ],
+    indices = [Index("captureId")],
+)
+data class LocationEntity(
+    @PrimaryKey val id: String,
+    val captureId: String,
+    /** Latitude and longitude are stored together or not at all. */
+    val latitude: Double?,
+    val longitude: Double?,
+    val accuracyMeters: Float?,
+    val timestamp: Long,
+    val label: String?,
+    /** MANUAL or DEVICE. */
+    val provenance: String,
+)
+
+/**
+ * Durable processing queue (schema v2). One row per unit of background work, keyed by a stable
+ * idempotency key so the same capture is never processed twice by accident.
+ */
+@Entity(
+    tableName = "job",
+    foreignKeys = [
+        ForeignKey(
+            entity = CaptureEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["captureId"],
+            onDelete = ForeignKey.RESTRICT,
+        ),
+    ],
+    indices = [Index("captureId"), Index(value = ["idempotencyKey"], unique = true), Index(value = ["state", "nextAttemptAt"])],
+)
+data class JobEntity(
+    @PrimaryKey val id: String,
+    val captureId: String?,
+    /** TRANSCRIBE, EXTRACT, ... */
+    val kind: String,
+    val idempotencyKey: String,
+    /** See [com.jyhklam.voi2tx.domain.JobState]. */
+    val state: String,
+    val attempt: Int,
+    val leaseUntil: Long?,
+    val nextAttemptAt: Long?,
+    val errorCategory: String?,
+    val inputRevision: Int,
+    val modelConfigRef: String?,
+    val createdAt: Long,
+    val updatedAt: Long,
+)

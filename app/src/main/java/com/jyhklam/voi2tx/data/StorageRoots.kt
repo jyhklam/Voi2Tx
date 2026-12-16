@@ -59,3 +59,6 @@ class StorageRoots(private val filesDir: File) {
         }
     }
 }
+
+/** Bytes used under a folder, counted file by file. Never follows links out of the folder. */
+fun File.usedBytes(): Long = if (!exists()) 0L else walkTopDown().filter { it.isFile }.sumOf { it.length() }

@@ -1,0 +1,33 @@
+# Implementation progress
+
+Living record of what has been built against the V1.0 specs, so work can resume safely.
+Update it at the end of every phase. Requirement IDs refer to the PRD (R01–R17) and tests to Testing and Acceptance (T01–T25).
+
+## Build order
+
+The master build prompt lists phases 1–10. They are built in this order instead:
+1 → 2 → 5 → 6 → 3 → 4 → 7 → 8 → 9 → 10.
+Reason: the app must be fully usable without AI models (AGENTS.md), and AI extraction (phase 4)
+needs the topic/entry/task tables from phases 5 and 6 to file results into.
+
+## Status
+
+| Phase | Scope | Status | Release |
+|---|---|---|---|
+| 1 Foundation | Gradle, app shell, Room v1, storage roots, CI, release workflow | Done | v0.1.0 |
+| 2 Capture | Centred record button, photos, location, widget, Quick Settings tile, shortcuts, Settings, processing queue, schema v2 | Done (device test pending) | v0.2.0 |
+| 5 Knowledge | Topics, entries, links, Inbox, decisions, revisions, undo | Not started | |
+| 6 Tasks/reminders | Tasks, recurrence, alarms, notifications, reboot reconcile | Not started | |
+| 3 Models/STT | Model registry, downloads, verify, activate/rollback, Whisper STT | Not started | |
+| 4 LLM/orchestration | Providers, structured extraction, validation, review | Not started | |
+| 7 Search/RAG | FTS, embeddings, assistant with citations | Not started | |
+| 8 Maintenance | Retention, storage explorer, backup/restore, exports, update check | Not started | |
+| 9 Controls | App lock, secret storage, diagnostics switches | Not started | |
+| 10 Release | Polish, accessibility, signed release | Not started | |
+
+## Environment notes (for whoever continues)
+
+- Local builds: Android SDK at `/root/android-sdk` and `local.properties` (not committed). Maven Central
+  rate-limits the cloud session, so a local-only Gradle init script mirrors it to Google's Maven Central mirror.
+- The cloud session cannot push tags. Releases are created by `release.yml` when `main` has a new `versionName`.
+- No emulator (no KVM). Device behaviour must be checked on the user's Honor Magic V3.

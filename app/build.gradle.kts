@@ -20,8 +20,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // versionCode must increase with every release that users install.
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     signingConfigs {
@@ -60,6 +60,10 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        // Repository and migration tests run on the JVM with Robolectric (no emulator needed).
+        unitTests.isIncludeAndroidResources = true
+    }
     lint {
         abortOnError = true
         warningsAsErrors = true
@@ -70,6 +74,14 @@ android {
         // what the test phone runs. Raise it together with AGP, after testing on a device.
         disable += "OldTargetApi"
     }
+}
+
+// Robolectric downloads its Android runtime jars when tests first run. Where Maven Central is
+// rate-limited, set ROBOLECTRIC_REPO_URL to a Maven Central mirror. CI uses the default.
+tasks.withType<Test>().configureEach {
+    System.getenv("ROBOLECTRIC_REPO_URL")?.let { systemProperty("robolectric.dependency.repo.url", it) }
+    // Lets layout tests render real pixels; screenshots are written only if VOI2TX_SCREENSHOT_DIR is set.
+    systemProperty("robolectric.pixelCopyRenderMode", "hardware")
 }
 
 ksp {
@@ -89,6 +101,11 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
 }

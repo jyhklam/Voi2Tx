@@ -1,13 +1,24 @@
 package com.jyhklam.voi2tx.domain
 
-/** What the user captured. Text and voice share the same downstream pipeline (R04). */
-enum class CaptureKind { VOICE, TEXT }
+/** What the user captured. All kinds share the same downstream pipeline (R04). */
+enum class CaptureKind { VOICE, TEXT, PHOTO }
 
 /**
  * Capture lifecycle (Architecture §4). Only the states this build can reach are used so far;
  * QUEUED/PROCESSING/READY/REVIEW_REQUIRED arrive with speech-to-text and AI processing.
  */
 enum class CaptureState { RECORDING, SAVED, QUEUED, PROCESSING, READY, REVIEW_REQUIRED, FAILED_RETRYABLE, FAILED_PERMANENT, CANCELED }
+
+/** Kinds of queued background work. */
+enum class JobKind { TRANSCRIBE, EXTRACT }
+
+/**
+ * Job lifecycle. WAITING means the work is queued but nothing can run it yet
+ * (for example no speech-to-text model is installed); it is never dropped.
+ */
+enum class JobState { WAITING, READY, RUNNING, SUCCEEDED, FAILED_RETRYABLE, FAILED_PERMANENT, CANCELED }
+
+enum class LocationProvenance { MANUAL, DEVICE }
 
 /** A capture as the UI sees it. */
 data class Capture(
@@ -20,4 +31,6 @@ data class Capture(
     val durationMillis: Long?,
     val audioRelativePath: String?,
     val interrupted: Boolean,
+    val photoPaths: List<String> = emptyList(),
+    val placeLabel: String? = null,
 )
