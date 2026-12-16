@@ -39,7 +39,7 @@ The native libraries build [whisper.cpp](https://github.com/ggml-org/whisper.cpp
 ./gradlew lintDebug testDebugUnitTest assembleDebug
 ```
 
-Tests use Robolectric, which downloads an Android runtime from Maven Central on first run. If your network rate-limits Maven Central, set `ROBOLECTRIC_REPO_URL` to a Maven Central mirror. To save Home-screen layout renders as PNG files, set `VOI2TX_SCREENSHOT_DIR` to a folder.
+Tests use Robolectric. Its Android runtime jars are ordinary Gradle test dependencies, so they download and cache with the rest of the build. To save Home-screen layout renders as PNG files, set `VOI2TX_SCREENSHOT_DIR` to a folder.
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 

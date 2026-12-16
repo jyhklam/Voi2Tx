@@ -97,10 +97,25 @@ android {
     }
 }
 
-// Robolectric downloads its Android runtime jars when tests first run. Where Maven Central is
-// rate-limited, set ROBOLECTRIC_REPO_URL to a Maven Central mirror. CI uses the default.
+// Robolectric's Android runtime jars are resolved by Gradle (cached and retried like any other
+// dependency) and handed to Robolectric in offline mode, so tests never download at run time.
+// Robolectric 4.14 runs SDK 34 and 35; keep these in step when Robolectric is updated.
+// One configuration per jar: both are versions of the same module, and Gradle would otherwise keep only the newest.
+val robolectricRuntime = listOf("14-robolectric-10818077-i7", "15-robolectric-12650502-i7").map { version ->
+    configurations.create("robolectricAndroid${version.substringBefore('-')}") { isTransitive = false }.also {
+        dependencies.add(it.name, "org.robolectric:android-all-instrumented:$version")
+    }
+}
+val robolectricJars = layout.buildDirectory.dir("robolectric-jars")
+val copyRobolectricJars by tasks.registering(Sync::class) {
+    from(robolectricRuntime)
+    into(robolectricJars)
+}
 tasks.withType<Test>().configureEach {
-    System.getenv("ROBOLECTRIC_REPO_URL")?.let { systemProperty("robolectric.dependency.repo.url", it) }
+    dependsOn(copyRobolectricJars)
+    inputs.files(robolectricRuntime).withPropertyName("robolectricJars").withNormalizer(ClasspathNormalizer::class.java)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricJars.get().asFile.absolutePath)
     // Lets layout tests render real pixels; screenshots are written only if VOI2TX_SCREENSHOT_DIR is set.
     systemProperty("robolectric.pixelCopyRenderMode", "hardware")
 }
