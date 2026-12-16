@@ -27,10 +27,32 @@ import com.jyhklam.voi2tx.data.StorageRoots
 import com.jyhklam.voi2tx.data.db.Voi2TxDatabase
 import com.jyhklam.voi2tx.domain.EntryType
 import com.jyhklam.voi2tx.search.SearchIndex
+import com.jyhklam.voi2tx.maintenance.BackupWriter
+import com.jyhklam.voi2tx.maintenance.Exporter
+import com.jyhklam.voi2tx.maintenance.RestorePaths
+import com.jyhklam.voi2tx.maintenance.RestoreService
+import com.jyhklam.voi2tx.maintenance.RestoreSwap
+import com.jyhklam.voi2tx.maintenance.RetentionService
+import com.jyhklam.voi2tx.maintenance.StorageInspector
+import com.jyhklam.voi2tx.maintenance.UpdateChecker
+import com.jyhklam.voi2tx.recording.RecordingController
 import kotlinx.coroutines.sync.Mutex
+import java.io.File
 
 /** Hand-written dependency wiring (a DI framework is optional per the architecture). */
 class AppContainer(context: Context) {
+    private val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+    val versionName: String = packageInfo.versionName ?: "?"
+    @Suppress("DEPRECATION")
+    val versionCode: Long = if (android.os.Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
+    private val databaseFile: File = context.getDatabasePath(Voi2TxDatabase.FILE_NAME)
+    val restorePaths = RestorePaths(File(context.filesDir, "downloads/staging/restore"), StorageRoots(context.filesDir), databaseFile)
+
+    init {
+        // A confirmed restore is put in place before anything opens the database (R14).
+        RestoreSwap.applyPending(restorePaths, versionCode) { settings -> AppPreferences(context).restore(settings) }
+    }
+
     val storage = StorageRoots(context.filesDir).also { it.ensureCreated() }
     val database = Voi2TxDatabase.open(context)
     val knowledge = KnowledgeRepository(database)
@@ -58,6 +80,32 @@ class AppContainer(context: Context) {
     val extraction = ExtractionService(database, knowledge, tasks, ProviderFactory { openProvider() }, workScheduler)
     val search = SearchIndex(database, models, llmEngine)
     val assistant = AssistantService(database, search, ProviderFactory { openProvider() })
+    val retention = RetentionService(
+        database, storage,
+        defaultDays = { preferences.retentionDays.value },
+        aiActive = { preferences.aiMode.value != AiMode.OFF },
+        isInUse = RecordingController::isInUse,
+    )
+    val storageInspector = StorageInspector(
+        storage, File(context.applicationInfo.dataDir), context.cacheDir, databaseFile,
+        appFiles = (listOf(context.applicationInfo.sourceDir) + context.applicationInfo.splitSourceDirs.orEmpty()).map(::File),
+    )
+    val backup = BackupWriter(
+        database, storage, databaseFile, File(context.filesDir, "downloads/staging/backup"), versionName,
+        settings = { preferences.snapshot() },
+    )
+    val restore = RestoreService(
+        restorePaths,
+        openStaged = { file -> Voi2TxDatabase.openFile(context, file) },
+        appVersionCode = versionCode,
+        freeBytes = { dir ->
+            val sm = context.getSystemService(android.os.storage.StorageManager::class.java)
+            sm.getAllocatableBytes(sm.getUuidForPath(dir))
+        },
+    )
+    val exporter = Exporter(database, versionName)
+    val updates = UpdateChecker(UrlConnectionSource(), versionName, development = context.packageName.endsWith(".dev"))
+    val updateDir = File(context.filesDir, "downloads/pending/update")
 
     /** One local language model in memory at a time: sorting and the assistant take turns. */
     private val localModelLock = Mutex()

@@ -161,6 +161,7 @@ fun EntryDetailScreen(
                                     Text("  " + stringResource(R.string.source_voice, formatDuration(capture.durationMillis ?: 0)))
                                 }
                                 TranscriptBlock(capture)
+                                AudioRetention(capture, ops)
                             }
                             CaptureKind.TEXT -> Text(stringResource(R.string.source_typed), style = MaterialTheme.typography.bodySmall)
                             CaptureKind.PHOTO -> Text(stringResource(R.string.source_photo), style = MaterialTheme.typography.bodySmall)
@@ -275,5 +276,34 @@ private fun Block(title: String, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
         content()
+    }
+}
+
+/** Whether this recording is kept, and when it is removed (R13). The transcript always stays. */
+@Composable
+private fun AudioRetention(capture: Capture, ops: KnowledgeOps) {
+    val removed = capture.audioRemovedAt
+    if (removed != null) {
+        Text(stringResource(R.string.audio_removed, formatCapturedAt(removed)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    val retention = ops.retention ?: return
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.audio_keep), style = MaterialTheme.typography.bodyMedium)
+            val expires = capture.audioExpiresAt
+            Text(
+                when {
+                    capture.audioProtected -> stringResource(R.string.audio_kept)
+                    expires != null -> stringResource(R.string.audio_expires, formatCapturedAt(expires))
+                    else -> stringResource(R.string.audio_kept_for_now)
+                },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        androidx.compose.material3.Switch(
+            checked = capture.audioProtected,
+            onCheckedChange = { keep -> ops.launch { retention.setProtected(capture.id, keep) } },
+        )
     }
 }

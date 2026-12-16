@@ -164,8 +164,21 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
     var typingContext by rememberSaveable(stateSaver = CaptureContextSaver) { mutableStateOf(null) }
     var pendingRecordContext by rememberSaveable(stateSaver = CaptureContextSaver) { mutableStateOf(null) }
     val snackbar = remember { SnackbarHostState() }
+    // After a restore, say once how it went (the Backup screen explains more).
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { container.restore.outcome() } ?: return@LaunchedEffect
+        val text = context.getString(
+            when (outcome) {
+                com.jyhklam.voi2tx.maintenance.RestoreState.DONE -> R.string.restore_outcome_done
+                com.jyhklam.voi2tx.maintenance.RestoreState.ROLLED_BACK -> R.string.restore_outcome_rolled_back
+                else -> R.string.restore_outcome_failed
+            },
+        )
+        container.restore.acknowledge()
+        snackbar.showSnackbar(text, duration = androidx.compose.material3.SnackbarDuration.Long)
+    }
     val scope = rememberCoroutineScope()
-    val ops = remember { KnowledgeOps(container.knowledge, container.tasks, container.transcription, container.extraction, scope, snackbar, context) }
+    val ops = remember { KnowledgeOps(container.knowledge, container.tasks, container.transcription, container.extraction, scope, snackbar, context, container.retention) }
 
     val micDenied = stringResource(R.string.mic_permission_needed)
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -315,6 +328,30 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                             searchSummary = activeEmbedding?.let { stringResource(R.string.settings_search_meaning, it.displayName) }
                                 ?: stringResource(R.string.settings_search_words),
                             onOpenSearch = { open("search-settings") },
+                            onOpenStorage = { open("storage") },
+                            onOpenBackup = { open("backup") },
+                            onOpenUpdates = { open("updates") },
+                            onBack = ::back,
+                            modifier = m,
+                        )
+                        route == "storage" -> com.jyhklam.voi2tx.ui.maintenance.StorageScreen(
+                            inspector = container.storageInspector,
+                            retention = container.retention,
+                            preferences = container.preferences,
+                            onBack = ::back,
+                            modifier = m,
+                        )
+                        route == "backup" -> com.jyhklam.voi2tx.ui.maintenance.BackupScreen(
+                            backup = container.backup,
+                            restore = container.restore,
+                            exporter = container.exporter,
+                            onBack = ::back,
+                            modifier = m,
+                        )
+                        route == "updates" -> com.jyhklam.voi2tx.ui.maintenance.UpdateScreen(
+                            checker = container.updates,
+                            currentVersion = container.versionName,
+                            downloadDir = container.updateDir,
                             onBack = ::back,
                             modifier = m,
                         )

@@ -111,6 +111,10 @@ class KnowledgeRepository(
     suspend fun setTopicPrivacy(id: String, policy: PrivacyPolicy) =
         changeTopic(id, "Topic privacy set to ${policy.name.lowercase()}") { it.copy(privacyPolicy = policy.name) }
 
+    /** Sets how long processed audio filed in this topic is kept; null follows the app default. */
+    suspend fun setTopicRetention(id: String, days: Int?) =
+        changeTopic(id, "Audio retention set to ${days?.let { if (it < 0) "forever" else "$it days" } ?: "the default"}") { it.copy(retainedAudioDays = days) }
+
     /** Moves a topic under [newParentId] (null for top level). Refuses moves that would create a loop. */
     suspend fun moveTopic(id: String, newParentId: String?) = changeTopic(id, "Moved topic") { t ->
         if (newParentId != null) {
@@ -394,6 +398,8 @@ class KnowledgeRepository(
                     status = f.getString("status"),
                     privacyPolicy = f.getString("privacyPolicy"),
                     parentId = f.optStringOrNull("parentId"),
+                    // Undo records made before audio retention existed leave the setting as it is.
+                    retainedAudioDays = if (!f.has("retainedAudioDays")) t.retainedAudioDays else if (f.isNull("retainedAudioDays")) null else f.getInt("retainedAudioDays"),
                     revision = t.revision + 1,
                     updatedAt = now,
                 )
@@ -479,10 +485,14 @@ class KnowledgeRepository(
         if (before.status != after.status) changes.put("status", change(before.status, after.status))
         if (before.privacyPolicy != after.privacyPolicy) changes.put("privacyPolicy", change(before.privacyPolicy, after.privacyPolicy))
         if (before.parentId != after.parentId) changes.put("parentId", change(before.parentId, after.parentId))
+        if (before.retainedAudioDays != after.retainedAudioDays) {
+            changes.put("retainedAudioDays", change(before.retainedAudioDays?.toString(), after.retainedAudioDays?.toString()))
+        }
         revision("topic", id, before.revision, changes, reason, now)
         val fields = JSONObject()
             .put("title", before.title).put("description", before.description).put("status", before.status)
             .put("privacyPolicy", before.privacyPolicy).put("parentId", before.parentId ?: JSONObject.NULL)
+            .put("retainedAudioDays", before.retainedAudioDays ?: JSONObject.NULL)
         record("$reason \"${before.title}\"", listOf(id), JSONObject().put("op", "restoreTopic").put("id", id).put("fields", fields))
     }
 
@@ -529,6 +539,7 @@ class KnowledgeRepository(
 
     private fun TopicRow.toTopic() = Topic(
         id, parentId, title, description, TopicStatus.valueOf(status), PrivacyPolicy.valueOf(privacyPolicy), revision, updatedAt, entryCount, childCount,
+        retainedAudioDays,
     )
 
     private fun EntryRow.toEntry() = Entry(

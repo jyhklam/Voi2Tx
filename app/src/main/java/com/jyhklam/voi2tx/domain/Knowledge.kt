@@ -31,6 +31,8 @@ data class Topic(
     val updatedAt: Long,
     val entryCount: Int = 0,
     val childCount: Int = 0,
+    /** Audio retention override in days (-1 forever); null uses the app default. */
+    val retainedAudioDays: Int? = null,
 )
 
 data class Entry(

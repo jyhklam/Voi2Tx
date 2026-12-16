@@ -1,6 +1,7 @@
 package com.jyhklam.voi2tx.data.db
 
 import android.content.Context
+import java.io.File
 import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
@@ -37,6 +38,7 @@ abstract class Voi2TxDatabase : RoomDatabase() {
     abstract fun processingDao(): ProcessingDao
     abstract fun aiDao(): AiDao
     abstract fun searchDao(): SearchDao
+    abstract fun maintenanceDao(): MaintenanceDao
 
     companion object {
         const val FILE_NAME = "voi2tx.db"
@@ -46,5 +48,9 @@ abstract class Voi2TxDatabase : RoomDatabase() {
             Room.databaseBuilder(context, Voi2TxDatabase::class.java, FILE_NAME)
                 // Deliberately no fallbackToDestructiveMigration(): user data must survive upgrades.
                 .build()
+
+        /** Opens a database file outside the app's database folder, such as a restore being checked in staging. */
+        fun openFile(context: Context, file: File): Voi2TxDatabase =
+            Room.databaseBuilder(context, Voi2TxDatabase::class.java, file.absolutePath).build()
     }
 }

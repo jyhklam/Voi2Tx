@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.8.0 (development build)
+
+Build phase 8 (maintenance). Keep the phone tidy, back everything up, move to another phone, export, and update the app.
+
+### Added
+- Audio retention (Settings, Storage and audio retention). Processed recordings are removed 7 days after processing by default; choose right after processing, 1, 7, 30 or 90 days, or until you delete them. A recording is only eligible once its original transcript is saved and nothing about it is recording, queued, failed, waiting for review or playing; queued AI sorting also keeps it while AI is switched on. Transcripts, notes, photos and topics are never removed. (R13)
+- Each topic can keep its audio for its own period (topic menu, Keep audio); when a recording is in several topics, the longest period wins. Each recording can be kept on its own (Keep this recording, on the note's source). A removed recording keeps its record and shows when the audio was removed. Topic changes are recorded and undoable. (R13)
+- Removal runs on start and once a day. It re-checks each recording in the same transaction as it marks it removed, then deletes the file; a file left behind by a crash is deleted on the next run. (R13)
+- Storage explorer: space by folder (each byte counted once: storage folders, database with its log files, cache, other app data), drill-down into subfolders, the installed app reported separately, a temporary-cache clear that leaves files changed in the last 10 minutes, and "Remove processed recordings now" with a preview of how many and how much. Models are managed from their own screens and the database is never deleted from here. (R13, R16, T14)
+- Backup: an unencrypted ZIP to a place you choose with Android's file picker, with a clear warning. It holds a consistent database snapshot (SQLite VACUUM INTO, or the file and its log copied while writes wait on older Android), photos (on by default), recordings (optional), non-secret settings, and a manifest with format and app versions, database version, counts and the size and SHA-256 of every file. Never included: models, search data (rebuilt after restore), caches, logs and the provider key. Running jobs are reset and leases cleared in the copy. (R14)
+- Restore: the file is copied into app storage and checked before anything changes: it must be a Voi2Tx backup, not from a newer format or database version, every file must be listed in the manifest, have a safe name inside the photo or recording folders, and match its size and SHA-256. The database is checked without Room first (so a damaged file can never be replaced by an empty one), then opened in staging, where an older backup is migrated. You see what the backup holds before deciding. (R14, T16)
+- Confirming restarts the app and swaps the data before the database is opened. A journal records each step; an interrupted swap, data that fails its check, or restored data that does not open after two starts are rolled back to your previous data, which is kept until the restored data opens. This phone's installed models are kept. Recordings and photos not in the backup are marked removed and their pending transcriptions cancelled. After the restore, search is rebuilt, reminders are set again and the provider key must be entered again. (R14, T15, T16)
+- Export: topics, notes and history as Markdown; every record with its links as JSON; tasks and reminders as CSV (with formula-looking cells defused). All with dates and IDs. (R14)
+- Updates (Settings, About): checks the GitHub releases only when asked, downloads the matching APK over HTTPS, checks its size and SHA-256 against the release's checksum list, then checks the package name, that the version is higher and that it is signed with the same key as the installed app, and opens Android's installer for you to approve. Development builds are signed with a temporary key each time, so Android cannot install one over another; the screen says so instead of failing. (Build and Release §3)
+- 20 new tests: retention rules, topic and recording overrides, manual purge, crash clean-up (T13); storage counting, drill-down and cache clearing (T14); backup contents, restore onto another phone with counts, links, history, media and models, an older-version backup migrated in staging, eleven kinds of bad or hostile archives, an interrupted swap, restored data that never opens, a restore checked by another app version (T15, T16); upgrades from every earlier database version with records intact (T20); exports, version comparison and update checksum checks.
+
+### Known limitations
+- Backups are not encrypted (by design for V1.0); keep the file somewhere safe.
+- There is no automatic backup; backups are made by hand.
+- Development builds cannot update each other in place (different temporary signing keys). Signed releases can, once a signing key is set up.
+- Not yet tested on a phone.
+
 ## 0.7.0 (development build)
 
 Build phase 7 (search and the assistant). Find anything you captured, by its words or by its meaning, and ask questions about your own notes.

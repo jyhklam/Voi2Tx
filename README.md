@@ -4,7 +4,7 @@ Voi2Tx is an Android app for capturing thoughts by voice or text with as little 
 It saves everything on your phone first and organises it with AI later.
 The full product plan is in the `Voi2Tx_*_v1.0.md` documents, and `AGENTS.md` holds the engineering rules.
 
-**Status:** early development (build phases 1 to 7 of 10 done). Not production ready.
+**Status:** early development (build phases 1 to 8 of 10 done). Not production ready.
 
 ## What works in this build
 
@@ -16,9 +16,12 @@ The full product plan is in the `Voi2Tx_*_v1.0.md` documents, and `AGENTS.md` ho
 - **Tasks and reminders:** due dates, priorities, subtasks, repeating tasks, and reminders with Done and Snooze from the notification. Reminders are set again after a restart or time-zone change.
 - **Search:** the magnifier on Home finds notes, tasks, topics and transcripts by their words, in any language, with filters for type, date, task status and topic. An optional search model (Multilingual E5 Small, on the phone) also finds notes by meaning across languages.
 - **Assistant:** ask about your notes. Answers come only from your own records and list the records they used; when the notes do not say, it tells you. It uses your AI choice (phone or provider) and keeps Private topics on the phone.
-- **Settings:** permissions, storage use, the processing queue, speech-to-text models, AI sorting and search.
+- **Storage and retention:** see what uses space, folder by folder. Processed recordings are removed after 7 days by default (choose right away, 1, 7, 30, 90 days or never; topics and single recordings can keep audio longer). Audio is only removed once its transcript is saved and nothing about it is pending, failed or waiting for review; transcripts, notes and photos are never removed.
+- **Backup, restore and export:** a ZIP backup to a place you pick (photos included, recordings optional, unencrypted, with a checksum for every file). Restore checks the whole file first, shows what it holds, and keeps your current data until the restored data opens. Export to Markdown, JSON or CSV.
+- **Updates:** Settings, About checks GitHub for a newer version when you ask, verifies the download, and hands it to Android's installer for you to approve.
+- **Settings:** permissions, storage, backup, the processing queue, speech-to-text models, AI sorting, search and updates.
 
-Not built yet: backup and export, app lock and the remaining privacy controls, asking by voice.
+Not built yet: app lock and the remaining privacy controls, diagnostics, asking by voice.
 Those parts say so in the app.
 
 ## Install on your phone

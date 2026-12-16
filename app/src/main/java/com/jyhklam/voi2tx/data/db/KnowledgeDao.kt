@@ -14,6 +14,7 @@ data class TopicRow(
     val description: String,
     val status: String,
     val privacyPolicy: String,
+    val retainedAudioDays: Int?,
     val revision: Int,
     val updatedAt: Long,
     val entryCount: Int,
@@ -38,7 +39,7 @@ data class EntryRow(
 )
 
 private const val TOPIC_ROW = """
-    SELECT t.id, t.parentId, t.title, t.description, t.status, t.privacyPolicy, t.revision, t.updatedAt,
+    SELECT t.id, t.parentId, t.title, t.description, t.status, t.privacyPolicy, t.retainedAudioDays, t.revision, t.updatedAt,
         (SELECT COUNT(*) FROM entry_topic et JOIN entry e ON e.id = et.entryId WHERE et.topicId = t.id AND e.deletedAt IS NULL) AS entryCount,
         (SELECT COUNT(*) FROM topic c WHERE c.parentId = t.id AND c.deletedAt IS NULL AND c.status != 'MERGED') AS childCount
     FROM topic t

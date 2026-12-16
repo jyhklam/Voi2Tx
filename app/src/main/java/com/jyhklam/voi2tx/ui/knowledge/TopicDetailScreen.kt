@@ -52,7 +52,7 @@ import com.jyhklam.voi2tx.domain.TopicStatus
 import com.jyhklam.voi2tx.ui.common.formatCapturedAt
 import com.jyhklam.voi2tx.ui.common.formatDuration
 
-private enum class TopicDialog { RENAME, SUMMARY, ALIAS, MOVE, RELATE, MERGE, SUBTOPIC, PRIVACY }
+private enum class TopicDialog { RENAME, SUMMARY, ALIAS, MOVE, RELATE, MERGE, SUBTOPIC, PRIVACY, RETENTION }
 
 /** Topic workspace: summary, entries by type, subtopics, related topics, and a pinned capture bar (UI/UX §2). */
 @Composable
@@ -108,6 +108,7 @@ fun TopicDetailScreen(
                     Item(stringResource(R.string.link_related)) { dialog = TopicDialog.RELATE }
                     Item(stringResource(R.string.move)) { dialog = TopicDialog.MOVE }
                     Item(stringResource(R.string.privacy)) { dialog = TopicDialog.PRIVACY }
+                    Item(stringResource(R.string.topic_keep_audio)) { dialog = TopicDialog.RETENTION }
                     if (t.status == TopicStatus.ACTIVE) {
                         Item(stringResource(R.string.pause_topic)) { ops.run(done) { setTopicStatus(t.id, TopicStatus.PAUSED) } }
                         Item(stringResource(R.string.complete_topic)) { ops.run(done) { setTopicStatus(t.id, TopicStatus.COMPLETED) } }
@@ -254,6 +255,24 @@ fun TopicDetailScreen(
             current = t.privacyPolicy,
             onPick = { p -> dialog = null; ops.run(ops.msg(R.string.done_msg)) { setTopicPrivacy(t.id, p) } },
             onDismiss = { dialog = null },
+        )
+        TopicDialog.RETENTION -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text(stringResource(R.string.topic_keep_audio)) },
+            text = {
+                Column {
+                    (listOf<Int?>(null) + com.jyhklam.voi2tx.maintenance.RetentionChoices.OPTIONS).forEach { option ->
+                        val pick = { dialog = null; ops.run(ops.msg(R.string.done_msg)) { setTopicRetention(t.id, option) } }
+                        Row(Modifier.fillMaxWidth().clickable(onClick = pick).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.RadioButton(selected = option == t.retainedAudioDays, onClick = pick)
+                            Text(if (option == null) stringResource(R.string.topic_keep_audio_default) else com.jyhklam.voi2tx.ui.maintenance.retentionLabel(option))
+                        }
+                    }
+                    Text(stringResource(R.string.topic_keep_audio_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.cancel)) } },
         )
         null -> Unit
     }

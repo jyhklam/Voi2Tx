@@ -55,6 +55,36 @@ class AppPreferences(context: Context) {
         return com.jyhklam.voi2tx.ai.RemoteConfig(kind, prefs.getString(KEY_PROVIDER_URL, "").orEmpty(), model, prefs.getBoolean(KEY_PROVIDER_SELF, false))
     }
 
+    private val _retentionDays = MutableStateFlow(prefs.getInt(KEY_RETENTION_DAYS, com.jyhklam.voi2tx.maintenance.RetentionChoices.DEFAULT_DAYS))
+
+    /** Days processed audio is kept; -1 keeps it until deleted by hand. */
+    val retentionDays: StateFlow<Int> = _retentionDays
+
+    fun setRetentionDays(days: Int) {
+        prefs.edit().putInt(KEY_RETENTION_DAYS, days).apply()
+        _retentionDays.value = days
+    }
+
+    /** Non-secret settings for a backup. The provider key lives in the secret store and is never included. */
+    fun snapshot(): org.json.JSONObject = org.json.JSONObject().apply {
+        prefs.all.forEach { (k, v) -> if (k in BACKED_UP && v != null) put(k, v) }
+    }
+
+    /** Applies settings from a restored backup; unknown keys and wrong types are ignored. Written at once, as part of the restore. */
+    @android.annotation.SuppressLint("ApplySharedPref")
+    fun restore(json: org.json.JSONObject) {
+        val edit = prefs.edit()
+        BACKED_UP.forEach { k ->
+            when (val v = json.opt(k)) {
+                is String -> edit.putString(k, v)
+                is Boolean -> edit.putBoolean(k, v)
+                is Int -> edit.putInt(k, v)
+                else -> Unit
+            }
+        }
+        edit.commit()
+    }
+
     fun setSttLanguage(code: String?) {
         prefs.edit().putString(KEY_STT_LANGUAGE, code).apply()
         _sttLanguage.value = code
@@ -73,5 +103,9 @@ class AppPreferences(context: Context) {
         const val KEY_PROVIDER_URL = "ai.provider.url"
         const val KEY_PROVIDER_MODEL = "ai.provider.model"
         const val KEY_PROVIDER_SELF = "ai.provider.selfHosted"
+        const val KEY_RETENTION_DAYS = "storage.retentionDays"
+        private val BACKED_UP = setOf(
+            KEY_STT_LANGUAGE, KEY_WIFI_ONLY, KEY_AI_MODE, KEY_PROVIDER_KIND, KEY_PROVIDER_URL, KEY_PROVIDER_MODEL, KEY_PROVIDER_SELF, KEY_RETENTION_DAYS,
+        )
     }
 }

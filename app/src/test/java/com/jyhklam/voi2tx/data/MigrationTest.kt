@@ -49,26 +49,79 @@ class MigrationTest {
         }
     }
 
-    /** Recreates the database exactly as the given app version created it, from app/schemas. */
-    private fun createFromSchema(name: String, version: Int, fill: (SQLiteDatabase) -> Unit) {
-        val schema = File("schemas/${Voi2TxDatabase::class.java.name}/$version.json")
-        val database = JSONObject(schema.readText()).getJSONObject("database")
-        val file = context.getDatabasePath(name).also { it.parentFile?.mkdirs(); it.delete() }
-        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
-            val entities = database.getJSONArray("entities")
-            for (i in 0 until entities.length()) {
-                val entity = entities.getJSONObject(i)
-                val table = entity.getString("tableName")
-                db.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", table))
-                val indices = entity.optJSONArray("indices") ?: continue
-                for (j in 0 until indices.length()) {
-                    db.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table))
+    private fun createFromSchema(name: String, version: Int, fill: (SQLiteDatabase) -> Unit) =
+        createFromSchema(context.getDatabasePath(name), version, fill)
+
+    /**
+     * T20: a database from every earlier app version, holding a recording, its job and transcript,
+     * a topic, a note and a reminder where that version had them, opens in this version with all of it intact.
+     */
+    @Test
+    fun everyEarlierVersionUpgradesWithItsRecordsIntact() = runBlocking {
+        for (version in 1 until Voi2TxDatabase.VERSION) {
+            val name = "upgrade-v$version.db"
+            createFromSchema(name, version) { db ->
+                val tables = db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { c ->
+                    buildSet { while (c.moveToNext()) add(c.getString(0)) }
+                }
+                db.execSQL(
+                    "INSERT INTO capture (id, kind, state, capturedAt, zone, locale, selectedTopicId, selectedEntryId, sourceText, " +
+                        "durationMillis, interrupted, createdAt, revision, deletedAt) VALUES " +
+                        "('c1', 'VOICE', 'SAVED', 1, 'UTC', 'en', NULL, NULL, NULL, 1000, 0, 1, 1, NULL)",
+                )
+                db.execSQL(
+                    "INSERT INTO media_asset (id, captureId, kind, root, path, mimeType, bytes, durationMillis, status, isProtected, " +
+                        "processedAt, expiresAt, removedAt) VALUES ('a1', 'c1', 'AUDIO', 'RECORDINGS', 'pending/c1.aac', 'audio/aac', 8000, 1000, 'PENDING', 0, NULL, NULL, NULL)",
+                )
+                if ("transcript" in tables) {
+                    insert(db, "transcript", mapOf("id" to "t1", "captureId" to "c1", "version" to 1, "text" to "buy milk", "language" to "en",
+                        "origin" to "ORIGINAL", "engine" to "whisper", "modelId" to "m", "modelVersion" to "1", "createdAt" to 2))
+                }
+                if ("topic" in tables) {
+                    insert(db, "topic", mapOf("id" to "tp", "title" to "Home", "normalisedTitle" to "home", "description" to "", "status" to "ACTIVE",
+                        "privacyPolicy" to "FLEXIBLE", "revision" to 1, "createdAt" to 1, "updatedAt" to 1))
+                    insert(db, "entry", mapOf("id" to "e1", "captureId" to "c1", "type" to "NOTE", "title" to "Milk", "body" to "buy milk", "state" to "ACTIVE",
+                        "revision" to 1, "createdAt" to 1, "updatedAt" to 1))
+                    insert(db, "entry_topic", mapOf("entryId" to "e1", "topicId" to "tp", "associationOrigin" to "MANUAL", "createdAt" to 1))
+                }
+                if ("reminder" in tables) {
+                    insert(db, "reminder", mapOf("id" to "r1", "label" to "Call", "occurrenceLocal" to "2030-01-01T09:00", "zone" to "UTC",
+                        "scheduledAt" to 1893488400000L, "state" to "SCHEDULED", "version" to 1, "createdAt" to 1, "updatedAt" to 1))
                 }
             }
-            val setup = database.getJSONArray("setupQueries")
-            for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
-            db.version = version
-            fill(db)
+            val room = Room.databaseBuilder(context, Voi2TxDatabase::class.java, name).allowMainThreadQueries().build()
+            try {
+                assertEquals("v$version", Voi2TxDatabase.VERSION, room.openHelper.readableDatabase.version)
+                assertEquals("v$version", "pending/c1.aac", room.captureDao().assetsFor("c1").single().path)
+                val tables = setOf("transcript", "topic", "reminder").filter { t ->
+                    createdIn(version, t)
+                }
+                if ("transcript" in tables) assertEquals("v$version", "buy milk", room.modelDao().originalTranscript("c1")?.text)
+                if ("topic" in tables) {
+                    assertEquals("v$version", "Home", room.knowledgeDao().topic("tp")?.title)
+                    assertEquals("v$version", "Milk", room.knowledgeDao().entry("e1")?.title)
+                }
+                if ("reminder" in tables) assertEquals("v$version", 1, room.maintenanceDao().reminderCount())
+                assertEquals("v$version", "ok", room.openHelper.readableDatabase.query("PRAGMA integrity_check").use { it.moveToFirst(); it.getString(0) })
+            } finally {
+                room.close()
+            }
         }
+    }
+
+    /** Inserts the given values; columns this version did not have yet are left out, the rest keep their defaults. */
+    private fun insert(db: SQLiteDatabase, table: String, values: Map<String, Any?>) {
+        val columns = db.rawQuery("PRAGMA table_info($table)", null).use { c -> buildSet { while (c.moveToNext()) add(c.getString(1)) } }
+        val present = values.filterKeys { it in columns }
+        db.execSQL(
+            "INSERT INTO $table (${present.keys.joinToString()}) VALUES (${present.keys.joinToString { "?" }})",
+            present.values.toTypedArray(),
+        )
+    }
+
+    private fun createdIn(version: Int, table: String): Boolean {
+        val schema = JSONObject(File("schemas/${Voi2TxDatabase::class.java.name}/$version.json").readText()).getJSONObject("database")
+        val entities = schema.getJSONArray("entities")
+        return (0 until entities.length()).any { entities.getJSONObject(it).getString("tableName") == table }
     }
 }

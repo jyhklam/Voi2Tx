@@ -17,6 +17,9 @@ data class CaptureWithAudio(
     val durationMillis: Long?,
     val interrupted: Boolean,
     val audioPath: String?,
+    val audioRemovedAt: Long?,
+    val audioExpiresAt: Long?,
+    val audioProtected: Boolean,
     /** Photo paths in the attachments root, joined with '|'. */
     val photoPaths: String?,
     val placeLabel: String?,
@@ -49,6 +52,9 @@ interface CaptureDao {
         """
         SELECT c.id, c.kind, c.state, c.capturedAt, c.zone, c.sourceText, c.durationMillis, c.interrupted,
                (SELECT a.path FROM media_asset a WHERE a.captureId = c.id AND a.kind = 'AUDIO' AND a.removedAt IS NULL LIMIT 1) AS audioPath,
+               (SELECT a.removedAt FROM media_asset a WHERE a.captureId = c.id AND a.kind = 'AUDIO' LIMIT 1) AS audioRemovedAt,
+               (SELECT a.expiresAt FROM media_asset a WHERE a.captureId = c.id AND a.kind = 'AUDIO' AND a.removedAt IS NULL LIMIT 1) AS audioExpiresAt,
+               COALESCE((SELECT a.isProtected FROM media_asset a WHERE a.captureId = c.id AND a.kind = 'AUDIO' LIMIT 1), 0) AS audioProtected,
                (SELECT group_concat(p.path, '|') FROM media_asset p WHERE p.captureId = c.id AND p.kind = 'PHOTO' AND p.removedAt IS NULL) AS photoPaths,
                l.label AS placeLabel, l.latitude AS placeLatitude, l.longitude AS placeLongitude,
                (SELECT t.text FROM transcript t WHERE t.captureId = c.id ORDER BY t.version DESC LIMIT 1) AS transcript,
@@ -66,6 +72,9 @@ interface CaptureDao {
         """
         SELECT c.id, c.kind, c.state, c.capturedAt, c.zone, c.sourceText, c.durationMillis, c.interrupted,
                (SELECT a.path FROM media_asset a WHERE a.captureId = c.id AND a.kind = 'AUDIO' AND a.removedAt IS NULL LIMIT 1) AS audioPath,
+               (SELECT a.removedAt FROM media_asset a WHERE a.captureId = c.id AND a.kind = 'AUDIO' LIMIT 1) AS audioRemovedAt,
+               (SELECT a.expiresAt FROM media_asset a WHERE a.captureId = c.id AND a.kind = 'AUDIO' AND a.removedAt IS NULL LIMIT 1) AS audioExpiresAt,
+               COALESCE((SELECT a.isProtected FROM media_asset a WHERE a.captureId = c.id AND a.kind = 'AUDIO' LIMIT 1), 0) AS audioProtected,
                (SELECT group_concat(p.path, '|') FROM media_asset p WHERE p.captureId = c.id AND p.kind = 'PHOTO' AND p.removedAt IS NULL) AS photoPaths,
                l.label AS placeLabel, l.latitude AS placeLatitude, l.longitude AS placeLongitude,
                (SELECT t.text FROM transcript t WHERE t.captureId = c.id ORDER BY t.version DESC LIMIT 1) AS transcript,

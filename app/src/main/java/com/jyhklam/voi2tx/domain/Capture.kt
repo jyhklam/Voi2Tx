@@ -36,4 +36,10 @@ data class Capture(
     /** Latest transcript of a voice capture, or null before transcription. */
     val transcript: String? = null,
     val sttState: JobState? = null,
+    /** When retention removed the recording; the transcript stays. */
+    val audioRemovedAt: Long? = null,
+    /** When the recording is due to be removed, once it is eligible. */
+    val audioExpiresAt: Long? = null,
+    /** The person chose to keep this recording. */
+    val audioProtected: Boolean = false,
 )

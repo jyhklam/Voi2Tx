@@ -68,6 +68,9 @@ fun SettingsScreen(
     onOpenAi: () -> Unit,
     searchSummary: String,
     onOpenSearch: () -> Unit,
+    onOpenStorage: () -> Unit,
+    onOpenBackup: () -> Unit,
+    onOpenUpdates: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -155,6 +158,15 @@ fun SettingsScreen(
                 HorizontalDivider()
                 UsageRow(stringResource(R.string.storage_total), u?.total, context, bold = true)
                 Body(stringResource(R.string.storage_note))
+                OutlinedButton(onClick = onOpenStorage, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.settings_storage_manage))
+                }
+            }
+            Section(stringResource(R.string.settings_backup)) {
+                Body(stringResource(R.string.settings_backup_body))
+                OutlinedButton(onClick = onOpenBackup, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.settings_backup_open))
+                }
             }
             Section(stringResource(R.string.settings_queue)) {
                 Body(stringResource(R.string.queue_transcribe, queue[JobKind.TRANSCRIBE].pending()))
@@ -165,6 +177,9 @@ fun SettingsScreen(
                 Body(stringResource(R.string.about_version, versionName(context)))
                 Body(stringResource(R.string.about_privacy))
                 Body(stringResource(R.string.about_source))
+                OutlinedButton(onClick = onOpenUpdates, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.settings_updates_open))
+                }
             }
         }
     }

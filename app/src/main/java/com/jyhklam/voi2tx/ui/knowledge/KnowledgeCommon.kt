@@ -71,7 +71,14 @@ class KnowledgeOps(
     private val scope: CoroutineScope,
     private val snackbar: SnackbarHostState,
     private val context: Context,
+    /** Audio retention, for the keep switch on a recording. */
+    val retention: com.jyhklam.voi2tx.maintenance.RetentionService? = null,
 ) {
+    /** Runs background work tied to the screen, reporting failures like [run]. */
+    fun launch(block: suspend () -> Unit) {
+        scope.launch { runCatching { block() }.onFailure { snackbar.showSnackbar(describe(it), duration = SnackbarDuration.Long) } }
+    }
+
     fun run(message: String? = null, onSuccess: () -> Unit = {}, block: suspend KnowledgeRepository.() -> Unit) {
         scope.launch {
             val before = repo.lastActivityId

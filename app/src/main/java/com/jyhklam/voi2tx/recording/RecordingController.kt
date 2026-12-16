@@ -33,6 +33,12 @@ object RecordingController {
     fun isRecording(captureId: String): Boolean =
         (_state.value as? RecordingState.Active)?.captureId == captureId
 
+    /** The recording being played back, so retention never removes it mid-play. */
+    @Volatile
+    var playingCaptureId: String? = null
+
+    fun isInUse(captureId: String): Boolean = isRecording(captureId) || playingCaptureId == captureId
+
     internal fun set(state: RecordingState) {
         _state.value = state
     }

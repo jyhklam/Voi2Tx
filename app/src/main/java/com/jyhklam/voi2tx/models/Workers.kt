@@ -123,3 +123,24 @@ private fun foregroundInfo(context: Context, id: Int, text: String): ForegroundI
         ForegroundInfo(id, notification)
     }
 }
+
+/** Once a day: removes recordings whose retention period has ended (R13). Never touches transcripts or notes. */
+class MaintenanceWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val container = (applicationContext as Voi2TxApp).container
+        runCatching { container.retention.sweep() }
+        return Result.success()
+    }
+
+    companion object {
+        private const val NAME = "maintenance-daily"
+
+        fun schedule(context: Context) {
+            val request = androidx.work.PeriodicWorkRequestBuilder<MaintenanceWorker>(1, java.util.concurrent.TimeUnit.DAYS)
+                .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
+                .build()
+            androidx.work.WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork(NAME, androidx.work.ExistingPeriodicWorkPolicy.KEEP, request)
+        }
+    }
+}

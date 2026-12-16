@@ -102,18 +102,21 @@ class HomeViewModel(
         val path = capture.audioRelativePath ?: return
         val file = runCatching { repository.resolveRecording(path) }.getOrNull() ?: return
         if (!file.exists()) return
+        com.jyhklam.voi2tx.recording.RecordingController.playingCaptureId = capture.id
         player = MediaPlayer().apply {
             setDataSource(file.absolutePath)
             setOnCompletionListener { stopPlayback() }
             runCatching { prepare(); start() }.onFailure { stopPlayback(); return }
         }
         _playingId.value = capture.id
+        com.jyhklam.voi2tx.recording.RecordingController.playingCaptureId = capture.id
     }
 
     private fun stopPlayback() {
         runCatching { player?.release() }
         player = null
         _playingId.value = null
+        com.jyhklam.voi2tx.recording.RecordingController.playingCaptureId = null
     }
 
     override fun onCleared() {
