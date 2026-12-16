@@ -4,6 +4,7 @@ import android.content.Context
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -201,10 +202,13 @@ fun StorageScreen(
                 Column {
                     RetentionChoices.OPTIONS.forEach { option ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { preferences.setRetentionDays(option); choosing = false }.heightIn(min = 48.dp),
+                            // One target per option, announced as a radio button with its selected state.
+                            Modifier.fillMaxWidth()
+                                .selectable(selected = option == days, role = androidx.compose.ui.semantics.Role.RadioButton) { preferences.setRetentionDays(option); choosing = false }
+                                .heightIn(min = 48.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            RadioButton(selected = option == days, onClick = { preferences.setRetentionDays(option); choosing = false })
+                            RadioButton(selected = option == days, onClick = null)
                             Text(retentionLabel(option))
                         }
                     }
@@ -289,7 +293,7 @@ private fun StatusLine(label: String, count: Int) {
 @Composable
 private fun SizeRow(name: String, bytes: Long, context: Context, bold: Boolean = false, detail: String? = null, onClick: (() -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).heightIn(min = 40.dp),
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

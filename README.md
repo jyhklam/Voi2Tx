@@ -4,7 +4,7 @@ Voi2Tx is an Android app for capturing thoughts by voice or text with as little 
 It saves everything on your phone first and organises it with AI later.
 The full product plan is in the `Voi2Tx_*_v1.0.md` documents, and `AGENTS.md` holds the engineering rules.
 
-**Status:** early development (build phases 1 to 9 of 10 done). Not production ready.
+**Status:** early development (all 10 build phases done; not yet tested on a phone). Not production ready.
 
 ## What works in this build
 
@@ -23,7 +23,7 @@ The full product plan is in the `Voi2Tx_*_v1.0.md` documents, and `AGENTS.md` ho
 - **Diagnostics (optional, off by default):** local-only performance numbers, logs, usage counts and technical details, each with its own switch. Only numbers and short codes are recorded, never your notes or keys; nothing is sent anywhere. Save a report to share if you want help, clear it at any time, and run a speed benchmark of your installed models.
 - **Settings:** permissions, storage, backup, privacy and app lock, diagnostics, the processing queue, speech-to-text models, AI sorting, search and updates.
 
-Not built yet: asking the assistant by voice, and signed release builds.
+Not built yet: asking the assistant by voice. Signed releases start once a signing key is set up (see below). What is verified, and what still blocks V1.0, is in [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).
 Those parts say so in the app.
 
 ## Install on your phone

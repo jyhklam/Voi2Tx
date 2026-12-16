@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.10.0 (development build)
+
+Build phase 10 (release preparation). Accessibility and build-safety polish, and an honest list of what is left before V1.0.
+
+### Added
+- Accessibility checks on Home (T23): every action is labelled for screen readers and is at least 48 dp, at double font size and in dark mode, and the record button stays on screen.
+- docs/RELEASE_READINESS.md: each acceptance case (T01 to T25) with its automated tests and the on-device checks still needed, the release blockers and the known limitations.
+
+### Changed
+- Dark mode no longer flashes a light screen while the app starts: the window theme follows the phone's dark setting.
+- Choice lists (audio retention, topic privacy, a topic's keep-audio period) are announced as radio buttons with their selected state, and each row is one 48 dp target.
+- Small tappable rows (storage folders, the topic summary) are at least 48 dp tall.
+- CI and release workflows use GitHub Actions pinned to exact commits, and the Gradle download is checked against its published SHA-256.
+- The test retry in CI is gone: tests no longer download anything while running, so a failure is a real failure.
+
+### Known limitations
+- Not a V1.0 release: the production app ID, a signing key and on-device testing are still needed (see docs/RELEASE_READINESS.md).
+
 ## 0.9.0 (development build)
 
 Build phase 9 (controls). Lock the app, and see how it is running without anything leaving the phone.

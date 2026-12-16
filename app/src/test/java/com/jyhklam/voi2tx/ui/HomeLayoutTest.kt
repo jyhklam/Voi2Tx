@@ -3,6 +3,9 @@ package com.jyhklam.voi2tx.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -23,7 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import kotlin.math.abs
 
-/** The record button sits in the middle of the screen with "Tap to record" above it. */
+/** The record button sits in the middle of the screen with "Tap to record" above it; Home stays accessible. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HomeLayoutTest {
@@ -67,5 +70,43 @@ class HomeLayoutTest {
     @Test
     @Config(qualifiers = "w768dp-h832dp-xxhdpi")
     fun unfolded() = layoutIsCentred("home-unfolded")
+
+    /**
+     * T23: everything you can tap says what it is to a screen reader and is at least 48 dp, at the
+     * largest Android font size and in dark mode, and the record button stays on screen.
+     */
+    private fun everyActionIsLabelledAndLargeEnough(name: String) {
+        compose.setContent {
+            Voi2TxTheme {
+                // As in the app, where the Scaffold paints the theme's background and text colour.
+                androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+                    HomeScreen(sample, null, {}, {}, {}, {}, {}, {}, { File(it) }, inboxCount = 2, onOpenInbox = {})
+                }
+            }
+        }
+        val density = compose.activity.resources.displayMetrics.density
+        val clickable = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick), useUnmergedTree = false).fetchSemanticsNodes()
+        assertTrue("found actions", clickable.size >= 3)
+        clickable.forEach { node ->
+            val c = node.config
+            val label = (c.getOrElseNullable(SemanticsProperties.ContentDescription) { null }.orEmpty() +
+                c.getOrElseNullable(SemanticsProperties.Text) { null }.orEmpty().map { it.text }).joinToString(" ")
+            assertTrue("unlabelled action at ${node.boundsInRoot}", label.isNotBlank())
+            val touch = node.touchBoundsInRoot
+            assertTrue("'$label' is too small: ${touch.width / density} x ${touch.height / density} dp", touch.width / density >= 47.5f && touch.height / density >= 47.5f)
+        }
+        val root = compose.onRoot().getBoundsInRoot()
+        val button = compose.onNodeWithContentDescription("Tap to record").getBoundsInRoot()
+        assertTrue("record button on screen", button.top >= root.top && button.bottom <= root.bottom)
+        save(name)
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h832dp-xxhdpi", fontScale = 2.0f)
+    fun largestTextStaysUsable() = everyActionIsLabelledAndLargeEnough("home-large-text")
+
+    @Test
+    @Config(qualifiers = "w384dp-h832dp-night-xxhdpi")
+    fun darkModeStaysUsable() = everyActionIsLabelledAndLargeEnough("home-dark")
 }
 

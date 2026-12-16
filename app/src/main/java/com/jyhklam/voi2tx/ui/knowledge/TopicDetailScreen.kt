@@ -2,6 +2,7 @@ package com.jyhklam.voi2tx.ui.knowledge
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -133,7 +134,7 @@ fun TopicDetailScreen(
                     Text(
                         t.description.ifBlank { stringResource(R.string.add_summary) },
                         color = if (t.description.isBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.fillMaxWidth().clickable { dialog = TopicDialog.SUMMARY }.padding(vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().clickable { dialog = TopicDialog.SUMMARY }.heightIn(min = 48.dp).padding(vertical = 4.dp),
                     )
                 }
             }
@@ -263,8 +264,8 @@ fun TopicDetailScreen(
                 Column {
                     (listOf<Int?>(null) + com.jyhklam.voi2tx.maintenance.RetentionChoices.OPTIONS).forEach { option ->
                         val pick = { dialog = null; ops.run(ops.msg(R.string.done_msg)) { setTopicRetention(t.id, option) } }
-                        Row(Modifier.fillMaxWidth().clickable(onClick = pick).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.material3.RadioButton(selected = option == t.retainedAudioDays, onClick = pick)
+                        Row(Modifier.fillMaxWidth().selectable(selected = option == t.retainedAudioDays, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = pick).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.RadioButton(selected = option == t.retainedAudioDays, onClick = null)
                             Text(if (option == null) stringResource(R.string.topic_keep_audio_default) else com.jyhklam.voi2tx.ui.maintenance.retentionLabel(option))
                         }
                     }
@@ -326,10 +327,10 @@ private fun PrivacyDialog(current: PrivacyPolicy, onPick: (PrivacyPolicy) -> Uni
             Column {
                 PrivacyPolicy.entries.forEach { p ->
                     Row(
-                        Modifier.fillMaxWidth().clickable { onPick(p) }.heightIn(min = 48.dp),
+                        Modifier.fillMaxWidth().selectable(selected = p == current, role = androidx.compose.ui.semantics.Role.RadioButton) { onPick(p) }.heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        androidx.compose.material3.RadioButton(selected = p == current, onClick = { onPick(p) })
+                        androidx.compose.material3.RadioButton(selected = p == current, onClick = null)
                         Text(privacyLabel(p))
                     }
                 }
