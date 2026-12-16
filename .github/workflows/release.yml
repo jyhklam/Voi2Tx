@@ -1,12 +1,15 @@
 name: Release APK
 
 # Builds the APK and publishes it on the repository's Releases page.
-#   - Push a tag like v0.1.0, or run this workflow by hand from the Actions tab.
-#   - The tag must match versionName in app/build.gradle.kts.
+#   - Runs on every push to main: if no release exists yet for versionName in
+#     app/build.gradle.kts (tag v<versionName>), it builds one and creates the tag.
+#     Pushes that do not change the version are skipped.
+#   - Also runs for a pushed tag like v0.1.0 (must match versionName), or by hand from the Actions tab.
 #   - With the signing secrets set, it publishes a signed release APK.
 #     Without them, it publishes a debug-signed development build marked as a pre-release.
 on:
   push:
+    branches: [main]
     tags: ["v*.*.*"]
   workflow_dispatch:
 
@@ -45,11 +48,24 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
+      - name: Skip if this version is already released
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ steps.version.outputs.tag }}" >/dev/null 2>&1 && [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            echo "Release ${{ steps.version.outputs.tag }} already exists. Bump versionName and versionCode to publish a new one."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Lint and unit tests
+        if: steps.existing.outputs.skip != 'true'
         run: ./gradlew --stacktrace lintDebug testDebugUnitTest
 
       - name: Build signed release APK
-        if: env.HAS_SIGNING_KEY == 'true'
+        if: steps.existing.outputs.skip != 'true' && env.HAS_SIGNING_KEY == 'true'
         env:
           VOI2TX_KEYSTORE_BASE64: ${{ secrets.VOI2TX_KEYSTORE_BASE64 }}
           VOI2TX_KEYSTORE_PASSWORD: ${{ secrets.VOI2TX_KEYSTORE_PASSWORD }}
@@ -65,7 +81,7 @@ jobs:
           echo "PRERELEASE=false" >> "$GITHUB_ENV"
 
       - name: Build development APK (no signing key configured)
-        if: env.HAS_SIGNING_KEY != 'true'
+        if: steps.existing.outputs.skip != 'true' && env.HAS_SIGNING_KEY != 'true'
         run: |
           ./gradlew --stacktrace assembleDebug
           mkdir -p dist
@@ -73,6 +89,7 @@ jobs:
           echo "PRERELEASE=true" >> "$GITHUB_ENV"
 
       - name: Verify the APK
+        if: steps.existing.outputs.skip != 'true'
         run: |
           APK=$(ls dist/*.apk)
           if unzip -l "$APK" | grep -iE '\.(gguf|onnx|tflite|safetensors|jks|keystore)$'; then
@@ -83,6 +100,7 @@ jobs:
           (cd dist && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - name: Write release notes
+        if: steps.existing.outputs.skip != 'true'
         run: |
           {
             echo "Voi2Tx ${{ steps.version.outputs.tag }}"
@@ -106,6 +124,7 @@ jobs:
           } > dist/notes.md
 
       - name: Publish GitHub Release
+        if: steps.existing.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}

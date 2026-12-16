@@ -36,8 +36,8 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 ## Releases
 
 GitHub Actions builds every push (`.github/workflows/ci.yml`).
-`.github/workflows/release.yml` publishes an APK on the Releases page when a tag like `v0.1.0` is pushed, or when it is run by hand from the **Actions** tab.
-The tag must match `versionName` in `app/build.gradle.kts`, and `versionCode` must go up with every release.
+`.github/workflows/release.yml` publishes an APK on the Releases page whenever `main` has a `versionName` (in `app/build.gradle.kts`) that has no release yet. It creates the matching tag, such as `v0.1.0`, itself.
+To publish a new version, raise `versionName` and `versionCode` and merge to `main`. The workflow can also be run by hand from the **Actions** tab.
 
 ### Signed releases (one-time setup)
 
