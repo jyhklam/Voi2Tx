@@ -66,6 +66,8 @@ fun SettingsScreen(
     onOpenModels: () -> Unit,
     aiSummary: String,
     onOpenAi: () -> Unit,
+    searchSummary: String,
+    onOpenSearch: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -108,6 +110,12 @@ fun SettingsScreen(
                 Body(aiSummary)
                 OutlinedButton(onClick = onOpenAi, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.settings_ai_manage))
+                }
+            }
+            Section(stringResource(R.string.settings_search)) {
+                Body(searchSummary)
+                OutlinedButton(onClick = onOpenSearch, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.search_settings))
                 }
             }
             Section(stringResource(R.string.settings_quick_capture)) {

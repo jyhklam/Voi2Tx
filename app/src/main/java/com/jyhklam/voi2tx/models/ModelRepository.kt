@@ -1,7 +1,9 @@
 package com.jyhklam.voi2tx.models
 
 import androidx.room.withTransaction
+import com.jyhklam.voi2tx.ai.EmbeddingEngine
 import com.jyhklam.voi2tx.ai.LlmEngine
+import com.jyhklam.voi2tx.ai.isUnitVector
 import com.jyhklam.voi2tx.data.StorageRoot
 import com.jyhklam.voi2tx.data.StorageRoots
 import com.jyhklam.voi2tx.data.db.ModelInventoryEntity
@@ -71,12 +73,14 @@ class ModelRepository(
     private val catalog: List<CatalogModel> = ModelCatalog.all,
     /** Local language-model runtime; null where the app has none (some tests). */
     private val llm: LlmEngine? = null,
+    /** Local embedding runtime for search; null where the app has none (some tests). */
+    private val embeddings: EmbeddingEngine? = null,
 ) {
     /** Why models of [task] cannot run on this phone, or null if they can. */
     fun problemFor(task: ModelTask): EngineProblem? = when (task) {
         ModelTask.STT -> engine.problem()
         ModelTask.LLM -> llm?.problem() ?: if (llm == null) EngineProblem.LIBRARY_MISSING else null
-        ModelTask.EMBEDDING -> EngineProblem.LIBRARY_MISSING
+        ModelTask.EMBEDDING -> embeddings?.problem() ?: if (embeddings == null) EngineProblem.LIBRARY_MISSING else null
     }
 
     private fun unsupported(task: ModelTask) =
@@ -221,6 +225,12 @@ class ModelRepository(
                     ModelTask.LLM -> llm!!.load(file(row), SMOKE_CONTEXT).use {
                         val out = it.generate(SMOKE_PROMPT, SMOKE_GRAMMAR, 4)
                         check(out == "ok") { "Unexpected test output" }
+                    }
+                    ModelTask.EMBEDDING -> embeddings!!.loadEmbedder(file(row)).use {
+                        val expected = find(row.modelId, row.version)?.embeddingDimension
+                        val v = it.embed(SMOKE_QUERY)
+                        check(expected == null || v.size == expected) { "Unexpected vector size ${v.size}" }
+                        check(v.isUnitVector()) { "Vector not normalised" }
                     }
                     else -> engine.load(file(row)).use { it.transcribe(FloatArray(STT_SAMPLE_RATE), "en", null) }
                 }
@@ -373,6 +383,7 @@ class ModelRepository(
         internal const val SMOKE_CONTEXT = 256
         internal const val SMOKE_PROMPT = "<|im_start|>user\nSay ok.<|im_end|>\n<|im_start|>assistant\n"
         internal const val SMOKE_GRAMMAR = "root ::= \"ok\""
+        internal const val SMOKE_QUERY = "query: ok"
 
         fun stagingPath(c: CatalogModel) = "staging/${c.modelId}-${c.packageVersion}.part"
         fun installPath(task: ModelTask, modelId: String, version: String, file: String) =

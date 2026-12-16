@@ -44,7 +44,7 @@ class LlamaHostTest {
         )
         val started = System.nanoTime()
         val raw = engine.load(File(model!!)).use { m ->
-            m.generate(ExtractionContract.qwenPrompt(req), ExtractionContract.grammar(req.candidates.map { it.handle }), LocalLlmProvider.MAX_TOKENS)
+            m.generate(ExtractionContract.qwenPrompt(req), ExtractionContract.grammar(req.candidates.map { it.handle }), ExtractionContract.LOCAL_MAX_TOKENS)
         }
         println("LLM answer in ${(System.nanoTime() - started) / 1_000_000} ms: $raw")
         val result = ExtractionContract.parse(raw, req)

@@ -20,7 +20,7 @@ needs the topic/entry/task tables from phases 5 and 6 to file results into.
 | 6 Tasks/reminders | Tasks, subtasks, due dates, recurrence, reminders with exact alarms, snooze, notification actions, reboot/time-zone reconcile, missed-reminder summary, schema v4 | Done (device test pending) | v0.4.0 |
 | 3 Models/STT | Trusted catalog, resumable verified downloads, import, activate after smoke test, rollback, remove, start-up reconcile, whisper.cpp JNI, AAC decode + 16 kHz resampling, durable transcription queue, transcript versions, schema v5 | Done (device test pending; live partial transcription deferred) | v0.5.0 |
 | 4 LLM/orchestration | llama.cpp JNI module, Qwen3 catalog, Anthropic/Gemini/OpenAI-compatible providers, Keystore-encrypted keys, grammar + JSON-schema extraction, strict validator, auto-apply rules, Inbox review, privacy filtering, schema v6 | Done (device test pending) | v0.6.0 |
-| 7 Search/RAG | FTS, embeddings, assistant with citations | Not started | |
+| 7 Search/RAG | FTS4 with CJK splitting, Multilingual E5 Small embeddings on llama.cpp, model namespaces and safe re-index, hybrid ranking (RRF), filters, assistant with verified citations, privacy filtering and history, schema v7 | Done (device test pending; voice questions and assistant actions deferred) | v0.7.0 |
 | 8 Maintenance | Retention, storage explorer, backup/restore, exports, update check | Not started | |
 | 9 Controls | App lock, secret storage, diagnostics switches | Not started | |
 | 10 Release | Polish, accessibility, signed release | Not started | |

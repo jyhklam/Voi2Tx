@@ -295,13 +295,7 @@ class ExtractionService(
         return null
     }
 
-    private fun LlmProvider.allows(policies: List<PrivacyPolicy>): Boolean = policies.all { policy ->
-        when (policy) {
-            PrivacyPolicy.FLEXIBLE -> true
-            PrivacyPolicy.APPROVED_SERVER -> kind == ProviderKind.LOCAL || selfHosted
-            PrivacyPolicy.PRIVATE -> kind == ProviderKind.LOCAL
-        }
-    }
+    private fun LlmProvider.allows(policies: List<PrivacyPolicy>): Boolean = policies.all { mayReceive(it) }
 
     private fun com.jyhklam.voi2tx.data.db.TopicEntity.policy() =
         runCatching { PrivacyPolicy.valueOf(privacyPolicy) }.getOrDefault(PrivacyPolicy.PRIVATE)

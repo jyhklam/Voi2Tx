@@ -31,6 +31,8 @@ class Voi2TxApp : Application() {
                 container.workScheduler.processQueue()
             }
         }
+        // The search index follows every change to notes, topics and recordings.
+        container.search.start(appScope) { container.workScheduler.processQueue() }
         ReminderNotifications.ensureChannel(this)
         CaptureIntents.publishShortcuts(this)
     }

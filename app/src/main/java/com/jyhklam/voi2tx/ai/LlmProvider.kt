@@ -13,8 +13,29 @@ import java.net.URL
 enum class ProviderKind { LOCAL, OPENAI_COMPATIBLE, GEMINI, ANTHROPIC }
 
 /**
- * Something that can turn an [ExtractionRequest] into raw model output. The output is always
- * checked by [ExtractionContract.parse]; providers only transport it.
+ * One structured request, phrased for every kind of model: chat text plus a JSON schema for
+ * providers with structured output, and a GBNF grammar for local models.
+ */
+data class StructuredPrompt(
+    /** Short name of the output shape, sent where an API asks for one ("extraction", "answer"). */
+    val name: String,
+    val system: String,
+    val user: String,
+    val schema: JSONObject,
+    val grammar: String,
+    val maxLocalTokens: Int,
+) {
+    /** Qwen3 chat format with thinking switched off (the catalog's local models are all Qwen3). */
+    fun chatMl(): String =
+        "<|im_start|>system\n$system<|im_end|>\n" +
+            "<|im_start|>user\n$user<|im_end|>\n" +
+            "<|im_start|>assistant\n<think>\n\n</think>\n\n"
+}
+
+/**
+ * Something that can turn a [StructuredPrompt] into raw model output. The output is always
+ * checked by a strict parser ([ExtractionContract.parse], [AnswerContract.parse]); providers
+ * only transport it.
  */
 interface LlmProvider {
     val kind: ProviderKind
@@ -22,7 +43,19 @@ interface LlmProvider {
     val selfHosted: Boolean
     /** Recorded with each proposal, e.g. "llama.cpp:qwen3-1.7b-q4_k_m@1" or "anthropic:claude-opus-5-5". */
     val ref: String
-    suspend fun extract(req: ExtractionRequest, isCancelled: () -> Boolean): String
+    suspend fun complete(prompt: StructuredPrompt, isCancelled: () -> Boolean): String
+
+    suspend fun extract(req: ExtractionRequest, isCancelled: () -> Boolean): String = complete(ExtractionContract.structured(req), isCancelled)
+}
+
+/**
+ * Privacy rule (R15): Private topics stay on the phone; Approved-server topics may also go to the
+ * person's own server; Flexible topics may go to any provider the person chose.
+ */
+fun LlmProvider.mayReceive(policy: com.jyhklam.voi2tx.domain.PrivacyPolicy): Boolean = when (policy) {
+    com.jyhklam.voi2tx.domain.PrivacyPolicy.FLEXIBLE -> true
+    com.jyhklam.voi2tx.domain.PrivacyPolicy.APPROVED_SERVER -> kind == ProviderKind.LOCAL || selfHosted
+    com.jyhklam.voi2tx.domain.PrivacyPolicy.PRIVATE -> kind == ProviderKind.LOCAL
 }
 
 class ProviderException(val category: String, message: String, val retryable: Boolean) : Exception(message)
@@ -37,23 +70,13 @@ class LocalLlmProvider(
     override val kind = ProviderKind.LOCAL
     override val selfHosted = true
 
-    override suspend fun extract(req: ExtractionRequest, isCancelled: () -> Boolean): String = withContext(Dispatchers.Default) {
+    override suspend fun complete(prompt: StructuredPrompt, isCancelled: () -> Boolean): String = withContext(Dispatchers.Default) {
         try {
-            model.generate(
-                ExtractionContract.qwenPrompt(req),
-                ExtractionContract.grammar(req.candidates.map { it.handle }),
-                MAX_TOKENS,
-                isCancelled,
-            )
+            model.generate(prompt.chatMl(), prompt.grammar, prompt.maxLocalTokens, isCancelled)
         } catch (e: LlmFailedException) {
             // A prompt too long for the context will not fit on a retry either.
             throw ProviderException("LOCAL_${e.code.uppercase()}", e.message ?: "", retryable = e.code != "too_long")
         }
-    }
-
-    companion object {
-        /** Up to eight entries with short content; longer captures still fit in the context. */
-        const val MAX_TOKENS = 1024
     }
 }
 
@@ -114,11 +137,11 @@ abstract class RemoteProvider(
     override val selfHosted get() = config.selfHosted
     override val ref get() = "${config.kind.name.lowercase()}:${config.model}"
 
-    protected abstract fun request(req: ExtractionRequest): Triple<String, Map<String, String>, JSONObject>
+    protected abstract fun request(prompt: StructuredPrompt): Triple<String, Map<String, String>, JSONObject>
     protected abstract fun answer(reply: JSONObject): String
 
-    override suspend fun extract(req: ExtractionRequest, isCancelled: () -> Boolean): String = withContext(Dispatchers.IO) {
-        val (url, headers, body) = request(req)
+    override suspend fun complete(prompt: StructuredPrompt, isCancelled: () -> Boolean): String = withContext(Dispatchers.IO) {
+        val (url, headers, body) = request(prompt)
         val reply = try {
             http.post(url, headers, body.toString())
         } catch (e: IllegalArgumentException) {
@@ -151,21 +174,21 @@ abstract class RemoteProvider(
 
 /** OpenAI's Chat Completions shape, also served by Ollama, LM Studio, vLLM and others. */
 class OpenAiCompatibleProvider(config: RemoteConfig, apiKey: String?, http: JsonPoster) : RemoteProvider(config, apiKey, http) {
-    override fun request(req: ExtractionRequest): Triple<String, Map<String, String>, JSONObject> {
+    override fun request(prompt: StructuredPrompt): Triple<String, Map<String, String>, JSONObject> {
         val body = JSONObject()
             .put("model", config.model)
             .put(
                 "messages",
                 JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", ExtractionContract.systemPrompt(req.now)))
-                    .put(JSONObject().put("role", "user").put("content", ExtractionContract.userPrompt(req))),
+                    .put(JSONObject().put("role", "system").put("content", prompt.system))
+                    .put(JSONObject().put("role", "user").put("content", prompt.user)),
             )
             .put(
                 "response_format",
                 JSONObject().put("type", "json_schema").put(
                     "json_schema",
-                    JSONObject().put("name", "extraction").put("strict", true)
-                        .put("schema", ExtractionContract.jsonSchema(req.candidates.map { it.handle })),
+                    JSONObject().put("name", prompt.name).put("strict", true)
+                        .put("schema", prompt.schema),
                 ),
             )
         val headers = apiKey?.takeIf { it.isNotBlank() }?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap()
@@ -184,17 +207,17 @@ class OpenAiCompatibleProvider(config: RemoteConfig, apiKey: String?, http: Json
 
 /** Google's Gemini API (generateContent with a JSON schema). */
 class GeminiProvider(config: RemoteConfig, apiKey: String?, http: JsonPoster) : RemoteProvider(config, apiKey, http) {
-    override fun request(req: ExtractionRequest): Triple<String, Map<String, String>, JSONObject> {
+    override fun request(prompt: StructuredPrompt): Triple<String, Map<String, String>, JSONObject> {
         val body = JSONObject()
-            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", ExtractionContract.systemPrompt(req.now)))))
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt.system))))
             .put(
                 "contents",
-                JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", ExtractionContract.userPrompt(req))))),
+                JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", prompt.user)))),
             )
             .put(
                 "generationConfig",
                 JSONObject().put("responseMimeType", "application/json")
-                    .put("responseJsonSchema", ExtractionContract.jsonSchema(req.candidates.map { it.handle })),
+                    .put("responseJsonSchema", prompt.schema),
             )
         val url = "https://generativelanguage.googleapis.com/v1beta/models/${encode(config.model)}:generateContent"
         return Triple(url, mapOf("x-goog-api-key" to (apiKey ?: "")), body)
@@ -213,15 +236,15 @@ class GeminiProvider(config: RemoteConfig, apiKey: String?, http: JsonPoster) : 
 
 /** Anthropic's Messages API with structured output (output_config.format). */
 class AnthropicProvider(config: RemoteConfig, apiKey: String?, http: JsonPoster) : RemoteProvider(config, apiKey, http) {
-    override fun request(req: ExtractionRequest): Triple<String, Map<String, String>, JSONObject> {
+    override fun request(prompt: StructuredPrompt): Triple<String, Map<String, String>, JSONObject> {
         val body = JSONObject()
             .put("model", config.model)
             .put("max_tokens", 16_000)
-            .put("system", ExtractionContract.systemPrompt(req.now))
-            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", ExtractionContract.userPrompt(req))))
+            .put("system", prompt.system)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt.user)))
             .put(
                 "output_config",
-                JSONObject().put("format", JSONObject().put("type", "json_schema").put("schema", ExtractionContract.jsonSchema(req.candidates.map { it.handle }))),
+                JSONObject().put("format", JSONObject().put("type", "json_schema").put("schema", prompt.schema)),
             )
         val headers = mutableMapOf("x-api-key" to (apiKey ?: ""), "anthropic-version" to API_VERSION)
         // Models that can decline on safety grounds retry on a fallback model inside the same call.

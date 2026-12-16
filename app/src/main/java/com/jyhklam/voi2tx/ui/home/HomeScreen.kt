@@ -81,6 +81,7 @@ fun HomeScreen(
     onPhoto: () -> Unit,
     onPlay: (Capture) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSearch: () -> Unit,
     photoFile: (String) -> File,
     inboxCount: Int,
     onOpenInbox: () -> Unit,
@@ -112,6 +113,9 @@ fun HomeScreen(
                             Icon(painterResource(R.drawable.ic_inbox), contentDescription = stringResource(R.string.open_inbox))
                         }
                     }
+                }
+                IconButton(onClick = onOpenSearch) {
+                    Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.open_search))
                 }
                 IconButton(onClick = onOpenSettings) {
                     Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings))

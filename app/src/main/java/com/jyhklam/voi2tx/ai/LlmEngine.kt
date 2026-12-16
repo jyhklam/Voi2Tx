@@ -41,7 +41,7 @@ class LlamaEngine(
     private val abis: () -> Array<String> = { Build.SUPPORTED_ABIS },
     private val loadLibrary: () -> Unit = { System.loadLibrary("voi2tx_llama") },
     private val threads: Int = WhisperEngine.threadCount(),
-) : LlmEngine {
+) : LlmEngine, EmbeddingEngine {
     override val runtimeId = RUNTIME
 
     private val loadProblem: EngineProblem? by lazy {
@@ -64,6 +64,13 @@ class LlamaEngine(
         val handle = LlamaNative.load(modelFile.absolutePath, contextTokens, threads)
         if (handle == 0L) throw LlmFailedException("load")
         return LlamaModel(handle)
+    }
+
+    override fun loadEmbedder(modelFile: File, contextTokens: Int): Embedder {
+        loadProblem?.let { throw LlmFailedException("unavailable:$it") }
+        val handle = LlamaNative.loadEmbedder(modelFile.absolutePath, contextTokens, threads)
+        if (handle == 0L) throw LlmFailedException("load")
+        return LlamaEmbedder(handle)
     }
 
     companion object {
@@ -96,6 +103,26 @@ private class LlamaModel(private var handle: Long) : LlmModel {
         } finally {
             done.set(true)
             watcher.join(500)
+        }
+    }
+
+    override fun close() {
+        if (handle != 0L) {
+            LlamaNative.free(handle)
+            handle = 0L
+        }
+    }
+}
+
+private class LlamaEmbedder(private var handle: Long) : Embedder {
+    override val dimension: Int = LlamaNative.embeddingSize(handle)
+
+    override fun embed(text: String): FloatArray {
+        check(handle != 0L) { "Model closed" }
+        return try {
+            LlamaNative.embed(handle, text)
+        } catch (e: IllegalStateException) {
+            throw LlmFailedException(e.message ?: "decode")
         }
     }
 

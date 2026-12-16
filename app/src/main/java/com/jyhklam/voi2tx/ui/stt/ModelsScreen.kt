@@ -301,5 +301,6 @@ private fun modelDescription(modelId: String): Int = when (modelId) {
     "qwen3-0.6b-q8_0" -> R.string.model_desc_qwen_lite
     "qwen3-1.7b-q4_k_m" -> R.string.model_desc_qwen_balanced
     "qwen3-4b-q4_k_m" -> R.string.model_desc_qwen_advanced
+    "multilingual-e5-small-q8_0" -> R.string.model_desc_e5
     else -> R.string.model_desc_small
 }

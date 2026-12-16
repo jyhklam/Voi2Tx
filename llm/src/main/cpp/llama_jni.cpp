@@ -2,6 +2,7 @@
 // Uses only llama.cpp's core C API: load, tokenize, decode, grammar-constrained greedy sampling.
 #include <jni.h>
 #include <atomic>
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -181,6 +182,82 @@ Java_com_jyhklam_voi2tx_llm_LlamaNative_generate(
     }
     llama_sampler_free(chain);
     return toJava(env, out);
+}
+
+// Loads an embedding model (encoder with mean pooling). Same handle type as load(); free with free().
+JNIEXPORT jlong JNICALL
+Java_com_jyhklam_voi2tx_llm_LlamaNative_loadEmbedder(JNIEnv *env, jobject, jstring path, jint nCtx, jint threads) {
+    static bool initialised = false;
+    if (!initialised) {
+        llama_log_set(quiet_log, nullptr);
+        llama_backend_init();
+        initialised = true;
+    }
+    llama_model_params mp = llama_model_default_params();
+    mp.n_gpu_layers = 0;
+    llama_model *model = llama_model_load_from_file(str(env, path).c_str(), mp);
+    if (model == nullptr) return 0;
+    llama_context_params cp = llama_context_default_params();
+    cp.n_ctx = static_cast<uint32_t>(nCtx);
+    // An encoder sees the whole input at once, so batch and micro-batch must hold all of it.
+    cp.n_batch = static_cast<uint32_t>(nCtx);
+    cp.n_ubatch = static_cast<uint32_t>(nCtx);
+    cp.n_threads = threads;
+    cp.n_threads_batch = threads;
+    cp.embeddings = true;
+    cp.pooling_type = LLAMA_POOLING_TYPE_MEAN;
+    auto *h = new Handle();
+    h->model = model;
+    h->ctx = llama_init_from_model(model, cp);
+    if (h->ctx == nullptr) {
+        llama_model_free(model);
+        delete h;
+        return 0;
+    }
+    return reinterpret_cast<jlong>(h);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_jyhklam_voi2tx_llm_LlamaNative_embeddingSize(JNIEnv *, jobject, jlong handle) {
+    Handle *h = from(handle);
+    return h ? llama_model_n_embd(h->model) : 0;
+}
+
+// Returns the L2-normalised, mean-pooled embedding of text. Input longer than the context is cut,
+// keeping the final (separator) token. Throws IllegalStateException "decode" on failure.
+JNIEXPORT jfloatArray JNICALL
+Java_com_jyhklam_voi2tx_llm_LlamaNative_embed(JNIEnv *env, jobject, jlong handle, jstring jtext) {
+    Handle *h = from(handle);
+    auto fail = [&](const char *code) -> jfloatArray {
+        env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), code);
+        return nullptr;
+    };
+    if (h == nullptr) return fail("decode");
+    const llama_vocab *vocab = llama_model_get_vocab(h->model);
+    const std::string text = str(env, jtext);
+    const int n = -llama_tokenize(vocab, text.c_str(), static_cast<int32_t>(text.size()), nullptr, 0, true, false);
+    std::vector<llama_token> tokens(n);
+    llama_tokenize(vocab, text.c_str(), static_cast<int32_t>(text.size()), tokens.data(), n, true, false);
+    const int limit = static_cast<int>(llama_n_ctx(h->ctx));
+    if (static_cast<int>(tokens.size()) > limit) {
+        const llama_token last = tokens.back();
+        tokens.resize(limit);
+        tokens[limit - 1] = last;
+    }
+    if (tokens.empty()) return fail("decode");
+    llama_memory_clear(llama_get_memory(h->ctx), true);
+    if (llama_decode(h->ctx, llama_batch_get_one(tokens.data(), static_cast<int32_t>(tokens.size()))) != 0) return fail("decode");
+    const float *e = llama_get_embeddings_seq(h->ctx, 0);
+    if (e == nullptr) return fail("decode");
+    const int dim = llama_model_n_embd(h->model);
+    std::vector<float> out(e, e + dim);
+    double sum = 0;
+    for (float v : out) sum += static_cast<double>(v) * v;
+    const float norm = sum > 0 ? static_cast<float>(1.0 / std::sqrt(sum)) : 0.0f;
+    for (float &v : out) v *= norm;
+    jfloatArray result = env->NewFloatArray(dim);
+    env->SetFloatArrayRegion(result, 0, dim, out.data());
+    return result;
 }
 
 JNIEXPORT jstring JNICALL

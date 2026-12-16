@@ -50,6 +50,7 @@ object ExtractionContract {
     const val MAX_CONTENT = 4_000
     const val MAX_TOPICS_PER_ENTRY = 3
     const val MAX_CANDIDATES = 40
+    const val LOCAL_MAX_TOKENS = 1024
 
     private val TYPES = linkedMapOf(
         "note" to EntryType.NOTE, "idea" to EntryType.IDEA, "task" to EntryType.TASK, "decision" to EntryType.DECISION,
@@ -91,11 +92,14 @@ object ExtractionContract {
         append("CAPTURE>>>")
     }
 
+    /** The request for any provider. Up to eight short entries fit in [LOCAL_MAX_TOKENS]. */
+    fun structured(req: ExtractionRequest): StructuredPrompt {
+        val handles = req.candidates.map { it.handle }
+        return StructuredPrompt("extraction", systemPrompt(req.now), userPrompt(req), jsonSchema(handles), grammar(handles), LOCAL_MAX_TOKENS)
+    }
+
     /** Qwen3 chat format with thinking switched off (the catalog's local models are all Qwen3). */
-    fun qwenPrompt(req: ExtractionRequest): String =
-        "<|im_start|>system\n${systemPrompt(req.now)}<|im_end|>\n" +
-            "<|im_start|>user\n${userPrompt(req)}<|im_end|>\n" +
-            "<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    fun qwenPrompt(req: ExtractionRequest): String = structured(req).chatMl()
 
     /** GBNF grammar for llama.cpp: the output must be this JSON shape, topics only from the given handles. */
     fun grammar(handles: List<String>): String {

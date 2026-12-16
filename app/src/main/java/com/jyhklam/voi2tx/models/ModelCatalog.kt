@@ -29,6 +29,8 @@ data class CatalogModel(
     val languages: String,
     val displayName: String,
     val recommended: Boolean = false,
+    /** Vector length, for embedding models. Vectors of different models are never compared. */
+    val embeddingDimension: Int? = null,
 )
 
 /**
@@ -103,6 +105,14 @@ object ModelCatalog {
         recommended = recommended,
     )
 
+    /**
+     * Multilingual E5 Small (MIT), converted to GGUF for llama.cpp by TwinSunsLLC. Checked on a
+     * build machine against the official ONNX export: cosine similarity 0.9986–0.9997 per sentence.
+     */
+    private const val E5_REPO = "TwinSunsLLC/multilingual-e5-small-gguf"
+    private const val E5_REVISION = "b6cac9615d4ecce28d7f22539b7322d695fc2886"
+    private const val E5_FILE = "multilingual-e5-small-q8_0.gguf"
+
     val all: List<CatalogModel> = listOf(
         whisper(
             "whisper-tiny-q5_1", "Whisper Tiny", "ggml-tiny-q5_1.bin", 32_152_673,
@@ -130,6 +140,28 @@ object ModelCatalog {
             "qwen3-4b-q4_k_m", "Qwen3 4B (Advanced)", "Qwen/Qwen3-4B-GGUF", "bc640142c66e1fdd12af0bd68f40445458f3869b",
             "Qwen3-4B-Q4_K_M.gguf", "Q4_K_M", 2_497_280_256,
             "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5", memoryMb = 3_400,
+        ),
+        CatalogModel(
+            modelId = "multilingual-e5-small-q8_0",
+            packageVersion = "1",
+            task = ModelTask.EMBEDDING,
+            family = "multilingual-e5",
+            format = "gguf",
+            quantisation = "Q8_0",
+            sourceRevision = E5_REVISION,
+            file = ModelFile(
+                E5_FILE, 132_439_008, "e011debc1208e31bf7b6aebee2d9fc8bd2ca11694a77ed66ac9d0c9d0a877c93",
+                "https://huggingface.co/$E5_REPO/resolve/$E5_REVISION/$E5_FILE",
+            ),
+            licenseId = "MIT",
+            licenseUrl = "https://huggingface.co/intfloat/multilingual-e5-small",
+            requiredRuntimeId = LLAMA_RUNTIME,
+            abis = listOf("arm64-v8a"),
+            estimatedMemoryMb = 250,
+            languages = "Multilingual (about 100 languages, including English, Chinese and Malay)",
+            displayName = "Multilingual E5 Small",
+            recommended = true,
+            embeddingDimension = 384,
         ),
     )
 

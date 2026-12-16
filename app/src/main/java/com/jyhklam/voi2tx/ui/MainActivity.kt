@@ -64,12 +64,14 @@ import com.jyhklam.voi2tx.recording.RecordingService
 import com.jyhklam.voi2tx.recording.RecordingState
 import com.jyhklam.voi2tx.ui.capture.PhotoSourceDialog
 import com.jyhklam.voi2tx.ui.capture.PlaceSheet
-import com.jyhklam.voi2tx.ui.common.NotBuiltYet
 import com.jyhklam.voi2tx.ui.common.TextCaptureSheet
 import com.jyhklam.voi2tx.ui.home.HomeScreen
 import com.jyhklam.voi2tx.ui.home.HomeViewModel
 import com.jyhklam.voi2tx.ui.recording.RecordingScreen
 import com.jyhklam.voi2tx.ui.recording.SavedScreen
+import com.jyhklam.voi2tx.ui.assistant.AssistantScreen
+import com.jyhklam.voi2tx.ui.search.SearchScreen
+import com.jyhklam.voi2tx.ui.search.SearchSettingsScreen
 import com.jyhklam.voi2tx.ui.settings.SettingsScreen
 import com.jyhklam.voi2tx.ui.stt.ModelsScreen
 import com.jyhklam.voi2tx.ui.tasks.TasksScreen
@@ -150,10 +152,11 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
     val standalone by vm.standaloneReminders.collectAsStateWithLifecycle()
     val activeStt by remember { container.models.observeActiveStt() }.collectAsStateWithLifecycle(null)
     val activeLlm by remember { container.models.observeActive(com.jyhklam.voi2tx.models.ModelTask.LLM) }.collectAsStateWithLifecycle(null)
+    val activeEmbedding by remember { container.models.observeActive(com.jyhklam.voi2tx.models.ModelTask.EMBEDDING) }.collectAsStateWithLifecycle(null)
     val aiMode by container.preferences.aiMode.collectAsStateWithLifecycle()
     val aiProvider by container.preferences.provider.collectAsStateWithLifecycle()
     val proposals by remember { container.extraction.observePending() }.collectAsStateWithLifecycle(emptyList())
-    // Screens opened on top of the tabs: "topic:<id>", "entry:<id>", "inbox", "history", "settings".
+    // Screens opened on top of the tabs: "topic:<id>", "entry:<id>", "inbox", "history", "settings", "search", ...
     val routes = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) { mutableStateListOf<String>() }
     fun open(route: String) { routes.add(route) }
     fun back() { if (routes.isNotEmpty()) routes.removeAt(routes.lastIndex) }
@@ -309,6 +312,9 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                                 com.jyhklam.voi2tx.data.AiMode.PROVIDER -> stringResource(R.string.settings_ai_provider, aiProvider?.model.orEmpty())
                             },
                             onOpenAi = { open("ai") },
+                            searchSummary = activeEmbedding?.let { stringResource(R.string.settings_search_meaning, it.displayName) }
+                                ?: stringResource(R.string.settings_search_words),
+                            onOpenSearch = { open("search-settings") },
                             onBack = ::back,
                             modifier = m,
                         )
@@ -325,6 +331,26 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                             secrets = container.secrets,
                             scheduler = container.workScheduler,
                             onRetryFailed = { container.extraction.retryFailed() },
+                            onBack = ::back,
+                            modifier = m,
+                        )
+                        route == "search" -> SearchScreen(
+                            index = container.search,
+                            topics = topics,
+                            onBack = ::back,
+                            onOpenEntry = openEntry,
+                            onOpenTopic = openTopic,
+                            onOpenInbox = { open("inbox") },
+                            onOpenSearchSettings = { open("search-settings") },
+                            onRecord = startRecordingIn,
+                            onType = typeIn,
+                            modifier = m,
+                        )
+                        route == "search-settings" -> SearchSettingsScreen(
+                            models = container.models,
+                            index = container.search,
+                            preferences = container.preferences,
+                            scheduler = container.workScheduler,
                             onBack = ::back,
                             modifier = m,
                         )
@@ -366,6 +392,7 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                                 onPhoto = { photoTarget = NEW_PHOTO_CAPTURE },
                                 onPlay = vm::togglePlay,
                                 onOpenSettings = { open("settings") },
+                                onOpenSearch = { open("search") },
                                 photoFile = vm::photoFile,
                                 inboxCount = unfiled.size,
                                 onOpenInbox = { open("inbox") },
@@ -388,7 +415,20 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                                 onRecord = { startRecordingIn(it) },
                                 modifier = m,
                             )
-                            Tab.ASSISTANT -> NotBuiltYet(stringResource(R.string.tab_assistant), stringResource(R.string.assistant_later), m)
+                            Tab.ASSISTANT -> AssistantScreen(
+                                assistant = container.assistant,
+                                answeredBy = when (aiMode) {
+                                    com.jyhklam.voi2tx.data.AiMode.OFF -> null
+                                    com.jyhklam.voi2tx.data.AiMode.LOCAL -> activeLlm?.let { stringResource(R.string.assistant_local, it.displayName) }
+                                        ?: stringResource(R.string.assistant_local_none)
+                                    com.jyhklam.voi2tx.data.AiMode.PROVIDER -> stringResource(R.string.assistant_provider, aiProvider?.model.orEmpty())
+                                },
+                                onOpenEntry = openEntry,
+                                onOpenTopic = openTopic,
+                                onOpenInbox = { open("inbox") },
+                                onOpenAiSettings = { open("ai") },
+                                modifier = m,
+                            )
                         }
                     }
                 }

@@ -1,6 +1,7 @@
 package com.jyhklam.voi2tx
 
 import android.content.Context
+import com.jyhklam.voi2tx.ai.AssistantService
 import com.jyhklam.voi2tx.ai.ExtractionService
 import com.jyhklam.voi2tx.ai.LlamaEngine
 import com.jyhklam.voi2tx.ai.LocalLlmProvider
@@ -25,6 +26,8 @@ import com.jyhklam.voi2tx.reminders.AlarmReminderScheduler
 import com.jyhklam.voi2tx.data.StorageRoots
 import com.jyhklam.voi2tx.data.db.Voi2TxDatabase
 import com.jyhklam.voi2tx.domain.EntryType
+import com.jyhklam.voi2tx.search.SearchIndex
+import kotlinx.coroutines.sync.Mutex
 
 /** Hand-written dependency wiring (a DI framework is optional per the architecture). */
 class AppContainer(context: Context) {
@@ -46,12 +49,18 @@ class AppContainer(context: Context) {
             sm.getAllocatableBytes(sm.getUuidForPath(dir))
         },
         llm = llmEngine,
+        embeddings = llmEngine,
     )
     val transcription = TranscriptionService(
         database, storage, models, sttEngine, MediaCodecAudioDecoder(), knowledge, workScheduler,
         language = { preferences.sttLanguage.value },
     )
     val extraction = ExtractionService(database, knowledge, tasks, ProviderFactory { openProvider() }, workScheduler)
+    val search = SearchIndex(database, models, llmEngine)
+    val assistant = AssistantService(database, search, ProviderFactory { openProvider() })
+
+    /** One local language model in memory at a time: sorting and the assistant take turns. */
+    private val localModelLock = Mutex()
     val captures = CaptureRepository(database.captureDao(), storage, onSaved = { id, type ->
         if (type == EntryType.TASK) tasks.fileCaptureAsTask(id) else knowledge.fileContextCapture(id, type ?: EntryType.NOTE)
         // Voice goes to speech-to-text; text goes straight to AI sorting (a no-op while AI is off).
@@ -66,8 +75,17 @@ class AppContainer(context: Context) {
             if (row == null || llmEngine.problem() != null) {
                 null
             } else {
-                val model = llmEngine.load(models.file(row))
-                ProviderSession(LocalLlmProvider(model, "${LlamaEngine.RUNTIME}:${row.modelId}@${row.version}")) { model.close() }
+                localModelLock.lock()
+                try {
+                    val model = llmEngine.load(models.file(row))
+                    ProviderSession(LocalLlmProvider(model, "${LlamaEngine.RUNTIME}:${row.modelId}@${row.version}")) {
+                        model.close()
+                        localModelLock.unlock()
+                    }
+                } catch (e: Throwable) {
+                    localModelLock.unlock()
+                    throw e
+                }
             }
         }
         AiMode.PROVIDER -> preferences.provider.value?.let { ProviderSession(remoteProvider(it, secrets.get(PROVIDER_KEY))) }

@@ -44,6 +44,7 @@ private class FakeProvider(
         error?.let { throw it }
         return answer(req)
     }
+    override suspend fun complete(prompt: StructuredPrompt, isCancelled: () -> Boolean): String = error("not used")
 }
 
 private class NoAlarms : ReminderScheduler {

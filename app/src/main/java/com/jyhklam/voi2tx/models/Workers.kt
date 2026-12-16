@@ -81,14 +81,17 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
 }
 
 /**
- * Background processing: speech-to-text, then AI sorting of what was transcribed or typed. The
- * class keeps its first name because WorkManager stores it with queued work.
+ * Background processing: speech-to-text, then AI sorting of what was transcribed or typed, then
+ * search vectors for anything new. The class keeps its first name because WorkManager stores it
+ * with queued work.
  */
 class TranscriptionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as Voi2TxApp).container
         container.transcription.runPending(isStopped = { isStopped })
         if (!isStopped) container.extraction.runPending(isStopped = { isStopped })
+        // Meaning search: vectors for new or edited records, when a search model is active.
+        if (!isStopped) runCatching { container.search.embedPending(isStopped = { isStopped }) }
         return Result.success()
     }
 

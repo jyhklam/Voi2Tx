@@ -25,4 +25,11 @@ object LlamaNative {
     /** @throws IllegalStateException with message cancelled, too_long, grammar or decode. */
     external fun generate(handle: Long, prompt: String, grammar: String, maxTokens: Int): String
     external fun systemInfo(): String
+
+    /** Loads an embedding model with mean pooling. Free with [free]. Returns 0 on failure. */
+    external fun loadEmbedder(path: String, nCtx: Int, threads: Int): Long
+    external fun embeddingSize(handle: Long): Int
+
+    /** L2-normalised embedding. @throws IllegalStateException with message decode. */
+    external fun embed(handle: Long, text: String): FloatArray
 }

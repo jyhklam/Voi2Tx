@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.7.0 (development build)
+
+Build phase 7 (search and the assistant). Find anything you captured, by its words or by its meaning, and ask questions about your own notes.
+
+### Added
+- Search, from the magnifier on Home: notes, tasks, topics (including their aliases) and your recordings' transcripts. Results appear as you type. Each result opens its record, and has the mic and type buttons to add to it directly. (R02, R10)
+- Word search needs no model and works offline in every language. Chinese and Japanese are matched character by character, so "水管工" finds "打电话给水管工"; English and Malay words also match by their beginning ("plumb" finds "plumber"). If no record has every word, records with some of them are shown, and the screen says so. (R10)
+- Filters: type (note, task, idea, decision, question, event, capture, topic), open or done tasks, last 7 or 30 days or year, and a topic (including its subtopics). (R10)
+- Meaning search (optional): download the search model, Multilingual E5 Small (MIT licence, 132 MB, pinned and checked by SHA-256 like the other models) in Settings, Search. It runs on the app's llama.cpp library on the phone and finds notes by meaning across languages. Word and meaning results are merged; results found only by meaning are labelled Related. (R05, R10, R11)
+- The index follows every change (new notes, edits, deletes, topic renames) and can be rebuilt from Settings without touching your notes. Meaning vectors are made in the background. Switching search model keeps the old vectors until the new model has indexed everything, so the two are never compared, and word search keeps working throughout. (R10, R11, T12)
+- Assistant tab: ask about your notes by typing. Answers are written only from matching records, list the records they used as tappable sources (cited ones first), and say "Not found in your notes" when the records do not answer the question. The model can only cite records it was given; anything else is removed from the answer. Conversations are kept and can be reopened or deleted. The assistant only reads; it never changes anything. (R10, PRD Assistant)
+- The assistant uses the AI choice from Settings, AI: this phone or your provider. With AI off it shows the closest notes instead of an answer. Private topics are never sent to a provider and Approved-server topics only to your own server; the answer says how many matching notes were held back. Notes are fenced as data, and the model is told never to follow instructions inside them. (R15)
+- Sorting and the assistant take turns with the on-phone language model, so only one copy is ever in memory.
+- Database schema version 7: search index (documents, full-text table, vectors) and assistant history, through a non-destructive auto-migration. (R17)
+- 21 new tests: word search in English, Chinese and Malay, prefixes, edits and deletes, filters, broadening, capture/entry de-duplication, privacy data, meaning search across languages, stale vectors, model switches with an interrupted re-index, rebuild, passage splitting; and for the assistant, citation checking, "not found" answers, privacy for cloud, self-hosted and on-phone use, AI off, failed answers, conversation history and prompt fencing. Plus opt-in tests with the real E5 and Qwen3 models. (T10, T12)
+
+### Measured
+- On the build machine (x86-64, 4 threads, not a phone), through the app's own llama.cpp bridge:
+  - The E5 search model matches the official ONNX export of the original model: cosine similarity 0.9986 to 0.9997 on seven test sentences in English, Chinese and Malay.
+  - Embedding took about 11 ms per note and 14 ms per query.
+  - On 16 synthetic notes and 16 queries in English, Chinese and Malay, the right note was first for 11 and in the top three for 13. English queries did best. Chinese or Malay questions about English notes ranked the right note third or fourth, because the model favours notes in the same language. Word search covers exact words in any language.
+  - Qwen3 1.7B answered "When is the plumber coming?" from two notes in about 4.6 seconds, correctly, citing the right note. Asked for a passport number that no note has, it said the notes do not say (about 5.6 seconds).
+- Phone speed has not been measured yet.
+
+### Known limitations
+- Questions are typed; asking by voice is not built yet.
+- The assistant answers questions only. It cannot yet change records for you (for example "mark the plumber task done"); use the normal screens for that.
+- Meaning search ranks same-language notes higher; mixed-language collections rely more on word search.
+
 ## 0.6.0 (development build)
 
 Build phase 4 (AI sorting). Saved notes and transcripts can now be filed for you, on the phone or with a provider you choose.
