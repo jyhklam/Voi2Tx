@@ -30,7 +30,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Lint, unit tests and debug APK
-        run: ./gradlew --stacktrace lintDebug testDebugUnitTest assembleDebug
+        # Robolectric downloads its Android runtime from Maven Central during the tests; a dropped
+        # connection fails every test at once. One retry covers that; a real failure fails twice.
+        run: ./gradlew --stacktrace lintDebug testDebugUnitTest assembleDebug || ./gradlew --stacktrace lintDebug testDebugUnitTest assembleDebug
 
       - name: Check the APK carries no model weights or key files
         run: |

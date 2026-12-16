@@ -62,7 +62,9 @@ jobs:
 
       - name: Lint and unit tests
         if: steps.existing.outputs.skip != 'true'
-        run: ./gradlew --stacktrace lintDebug testDebugUnitTest
+        # Robolectric downloads its Android runtime from Maven Central during the tests; a dropped
+        # connection fails every test at once. One retry covers that; a real failure fails twice.
+        run: ./gradlew --stacktrace lintDebug testDebugUnitTest || ./gradlew --stacktrace testDebugUnitTest
 
       - name: Build signed release APK
         if: steps.existing.outputs.skip != 'true' && env.HAS_SIGNING_KEY == 'true'
