@@ -71,6 +71,7 @@ import com.jyhklam.voi2tx.ui.home.HomeViewModel
 import com.jyhklam.voi2tx.ui.recording.RecordingScreen
 import com.jyhklam.voi2tx.ui.recording.SavedScreen
 import com.jyhklam.voi2tx.ui.settings.SettingsScreen
+import com.jyhklam.voi2tx.ui.stt.ModelsScreen
 import com.jyhklam.voi2tx.ui.tasks.TasksScreen
 import com.jyhklam.voi2tx.ui.theme.Voi2TxTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -147,6 +148,7 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
     val unfiled by vm.unfiled.collectAsStateWithLifecycle()
     val tasks by vm.tasks.collectAsStateWithLifecycle()
     val standalone by vm.standaloneReminders.collectAsStateWithLifecycle()
+    val activeStt by remember { container.models.observeActiveStt() }.collectAsStateWithLifecycle(null)
     // Screens opened on top of the tabs: "topic:<id>", "entry:<id>", "inbox", "history", "settings".
     val routes = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) { mutableStateListOf<String>() }
     fun open(route: String) { routes.add(route) }
@@ -156,7 +158,7 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
     var pendingRecordContext by rememberSaveable(stateSaver = CaptureContextSaver) { mutableStateOf(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val ops = remember { KnowledgeOps(container.knowledge, container.tasks, scope, snackbar, context) }
+    val ops = remember { KnowledgeOps(container.knowledge, container.tasks, container.transcription, scope, snackbar, context) }
 
     val micDenied = stringResource(R.string.mic_permission_needed)
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -291,7 +293,21 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                 ) { padding ->
                     val m = Modifier.padding(padding)
                     when {
-                        route == "settings" -> SettingsScreen(storage = container.storage, queue = queue, onBack = ::back, modifier = m)
+                        route == "settings" -> SettingsScreen(
+                            storage = container.storage,
+                            queue = queue,
+                            activeSttModel = activeStt?.displayName,
+                            onOpenModels = { open("models") },
+                            onBack = ::back,
+                            modifier = m,
+                        )
+                        route == "models" -> ModelsScreen(
+                            models = container.models,
+                            engine = container.sttEngine,
+                            preferences = container.preferences,
+                            onBack = ::back,
+                            modifier = m,
+                        )
                         route == "inbox" -> InboxScreen(unfiled = unfiled, allTopics = topics, onBack = ::back, modifier = m)
                         route == "history" -> HistoryScreen(onBack = ::back, modifier = m)
                         route?.startsWith("topic:") == true -> key(route) {

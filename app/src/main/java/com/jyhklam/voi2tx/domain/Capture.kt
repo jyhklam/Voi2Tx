@@ -33,4 +33,7 @@ data class Capture(
     val interrupted: Boolean,
     val photoPaths: List<String> = emptyList(),
     val placeLabel: String? = null,
+    /** Latest transcript of a voice capture, or null before transcription. */
+    val transcript: String? = null,
+    val sttState: JobState? = null,
 )

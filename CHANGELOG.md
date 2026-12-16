@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.5.0 (development build)
+
+Build phase 3 (models and speech-to-text). Recordings are now transcribed on the phone.
+
+### Added
+- Speech-to-text on the phone with whisper.cpp v1.9.6 (MIT licence), built into the app as a native library for 64-bit ARM phones. Nothing you record is uploaded. (R03, R11)
+- Settings, Speech-to-text models: Whisper Tiny, Base (recommended) and Small, multilingual, quantised (q5_1). Download, use, switch back to the previous model, or remove. The app has no models built in; you choose what to download. (R11)
+- Trusted downloads: each model comes only from the Hugging Face repository ggerganov/whisper.cpp at a pinned revision, over HTTPS. Its size and SHA-256 must match values built into the app before it can be used. A mismatching file is deleted. (R11, R16)
+- Downloads resume where they stopped, wait for Wi-Fi by default (can be turned off), check free space first, and continue in the background. (R11)
+- A model becomes active only after a short test transcription works. If that fails, the previous model stays in use. Installed models are checked on every start and never downloaded again after an app update. (R11)
+- Import a whisper.cpp model file you already have. A file identical to a listed model is recognised as that model; any other file is marked as of unverified origin and is used only after you confirm. Files that are not whisper.cpp models are refused. (R11)
+- Recordings waiting from earlier versions are transcribed once a model is in use. Each recording is transcribed once, even if the app is closed mid-way; failures are retried three times (after 1, 4 and 16 minutes) and can then be retried by hand. The recording itself is never changed. (R03, R12)
+- Language: Auto (detected per recording), English, Chinese or Malay. Transcripts stay in the spoken language and are never translated. (R03)
+- Transcripts show on Home and on the entry page. Edit a transcript to correct it; the correction is saved as a new version and the original stays one tap away. (R03, R08)
+- Recording inside a topic or entry fills that entry with the transcript once it is ready. Inbox filing uses the transcript. (R02, R06)
+- Database schema version 5: model inventory and transcripts, through a non-destructive auto-migration. (R17)
+- 31 new tests: model download, resume, restart, checksum failure, low disk, unsupported phone, activation, rollback, removal, import and start-up checks; the transcription queue (waiting, restart mid-job, stop, retry with backoff, editing, chunking long audio, missing audio); and the resampler. 79 run in CI, plus 3 opt-in tests that ran the real engine on the build machine. (T04, T05, T11)
+
+### Measured
+- On the build machine (x86-64, not a phone), Whisper Base transcribed whisper.cpp's 11-second English sample correctly in 4.3 seconds, after a round trip through the app's 44.1 kHz to 16 kHz resampler. Phone speed and Chinese/Malay accuracy have not been measured yet.
+
+### Changed
+- The app now has the INTERNET permission, used only to download the models you choose, and a data-sync foreground service type for downloads and long transcriptions.
+- The APK is about 13 MB (was 10 MB) because of the speech-to-text library.
+
+### Known limitations
+- On-device speech-to-text needs a 64-bit ARM phone with ARMv8.2 half-precision and dot-product instructions (most phones from 2018 onward, including the Honor Magic V3). Other phones keep recordings but show speech-to-text as unavailable.
+- Live (while-you-speak) transcription is not included yet.
+- AI sorting of transcripts comes in the next phase; they wait in the queue until then.
+
 ## 0.4.0 (development build)
 
 Build phase 6 (tasks and reminders). Everything works without AI.

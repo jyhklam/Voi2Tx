@@ -1,0 +1,200 @@
+package com.jyhklam.voi2tx.stt
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.jyhklam.voi2tx.data.CaptureRepository
+import com.jyhklam.voi2tx.data.KnowledgeRepository
+import com.jyhklam.voi2tx.data.StorageRoots
+import com.jyhklam.voi2tx.data.db.Voi2TxDatabase
+import com.jyhklam.voi2tx.domain.CaptureState
+import com.jyhklam.voi2tx.domain.EntryType
+import com.jyhklam.voi2tx.domain.JobKind
+import com.jyhklam.voi2tx.domain.JobState
+import com.jyhklam.voi2tx.models.DownloadOutcome
+import com.jyhklam.voi2tx.models.FakeDecoder
+import com.jyhklam.voi2tx.models.FakeEngine
+import com.jyhklam.voi2tx.models.FakeHttp
+import com.jyhklam.voi2tx.models.FakeScheduler
+import com.jyhklam.voi2tx.models.ModelDownloader
+import com.jyhklam.voi2tx.models.ModelRepository
+import com.jyhklam.voi2tx.models.fakeModelBytes
+import com.jyhklam.voi2tx.models.testCatalogModel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.nio.file.Files
+
+/** T04/T05: queued recordings are transcribed once, originals kept, failures retried, nothing lost. */
+@RunWith(RobolectricTestRunner::class)
+class TranscriptionServiceTest {
+    private lateinit var db: Voi2TxDatabase
+    private lateinit var storage: StorageRoots
+    private lateinit var captures: CaptureRepository
+    private lateinit var knowledge: KnowledgeRepository
+    private lateinit var models: ModelRepository
+    private lateinit var stt: TranscriptionService
+    private val engine = FakeEngine()
+    private val decoder = FakeDecoder(seconds = 2)
+    private val scheduler = FakeScheduler()
+    private var now = 1_000_000L
+    private var language: String? = null
+    private val modelBytes = fakeModelBytes(1_200_000)
+    private val catalog = listOf(testCatalogModel("tiny", modelBytes))
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, Voi2TxDatabase::class.java).allowMainThreadQueries().build()
+        storage = StorageRoots(Files.createTempDirectory("stt").toFile()).also { it.ensureCreated() }
+        knowledge = KnowledgeRepository(db, clock = { now })
+        captures = CaptureRepository(db.captureDao(), storage, clock = { now }, onSaved = { id, type -> knowledge.fileContextCapture(id, type ?: EntryType.NOTE) })
+        val http = FakeHttp(mapOf(catalog[0].file.trustedDownloadUri to modelBytes))
+        models = ModelRepository(db, storage, engine, ModelDownloader(http), scheduler, clock = { now }, freeBytes = { Long.MAX_VALUE }, catalog = catalog)
+        stt = TranscriptionService(db, storage, models, engine, decoder, knowledge, scheduler, language = { language }, clock = { now })
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    private suspend fun record(topicId: String? = null): String {
+        val (id, file) = captures.beginVoiceCapture(topicId)
+        file.writeBytes(ByteArray(4_000) { 1 })
+        captures.finishVoiceCapture(id, durationMillis = 2_000)
+        return id
+    }
+
+    private suspend fun installModel() {
+        models.requestDownload("tiny", "1", true)
+        assertEquals(DownloadOutcome.Done, models.runDownload("tiny", "1") { false })
+    }
+
+    private suspend fun job(captureId: String, kind: JobKind) = db.captureDao().jobsFor(captureId).single { it.kind == kind.name }
+
+    @Test
+    fun recordingsWaitSafelyUntilAModelIsActive() = runBlocking {
+        val id = record()
+        assertEquals(0, stt.runPending({ false }))
+        assertEquals(JobState.WAITING.name, job(id, JobKind.TRANSCRIBE).state)
+        installModel()
+        assertEquals(1, stt.runPending({ false }))
+        val t = stt.observeTranscripts(id).first().single()
+        assertEquals("hello world", t.text)
+        assertEquals(1, t.version)
+        assertEquals("tiny", t.modelId)
+        assertEquals(JobState.SUCCEEDED.name, job(id, JobKind.TRANSCRIBE).state)
+        // AI sorting is queued next, exactly once.
+        assertEquals(JobState.WAITING.name, job(id, JobKind.EXTRACT).state)
+        assertEquals("hello world", captures.observeCapture(id).first()!!.text)
+        assertEquals(CaptureState.SAVED.name, db.captureDao().capture(id)!!.state)
+    }
+
+    @Test
+    fun aRunCutShortIsPickedUpAgainWithoutDuplicates() = runBlocking {
+        installModel()
+        val id = record()
+        // Simulate the app being killed mid-job: claimed, lease running, nothing stored.
+        val j = job(id, JobKind.TRANSCRIBE)
+        db.processingDao().updateJob(j.copy(state = JobState.RUNNING.name, attempt = 1, leaseUntil = now + 60_000))
+        assertEquals(0, stt.runPending({ false })) // lease still valid: left alone
+        now += 31L * 60 * 1000
+        assertEquals(1, stt.runPending({ false }))
+        assertEquals(1, stt.observeTranscripts(id).first().size)
+        assertEquals(0, stt.runPending({ false }))
+        assertEquals(1, stt.observeTranscripts(id).first().size)
+    }
+
+    @Test
+    fun stoppingPutsTheJobBack() = runBlocking {
+        installModel()
+        val id = record()
+        var calls = 0
+        assertEquals(0, stt.runPending({ calls++ > 0 }))
+        val j = job(id, JobKind.TRANSCRIBE)
+        assertEquals(JobState.READY.name, j.state)
+        assertEquals(0, j.attempt)
+        assertEquals(1, stt.runPending({ false }))
+    }
+
+    @Test
+    fun failuresRetryWithBackoffThenStopAndCanBeRetried() = runBlocking {
+        installModel()
+        val id = record()
+        engine.failTranscribe = true
+        stt.runPending({ false })
+        var j = job(id, JobKind.TRANSCRIBE)
+        assertEquals(JobState.FAILED_RETRYABLE.name, j.state)
+        assertEquals(now + 60_000, j.nextAttemptAt)
+        assertEquals(60_000L, scheduler.delays.last())
+        assertEquals(CaptureState.FAILED_RETRYABLE.name, db.captureDao().capture(id)!!.state)
+        stt.runPending({ false }) // not due yet
+        assertEquals(1, job(id, JobKind.TRANSCRIBE).attempt)
+        repeat(2) {
+            now = job(id, JobKind.TRANSCRIBE).nextAttemptAt!!
+            stt.runPending({ false })
+        }
+        j = job(id, JobKind.TRANSCRIBE)
+        assertEquals(JobState.FAILED_PERMANENT.name, j.state)
+        assertNotNull(captures.audioFile(id)) // the recording is never touched
+        engine.failTranscribe = false
+        stt.retryFailed()
+        assertEquals(1, stt.runPending({ false }))
+        assertEquals("hello world", stt.observeTranscripts(id).first().single().text)
+    }
+
+    @Test
+    fun editsAreNewVersionsAndTheOriginalStays() = runBlocking {
+        installModel()
+        val id = record()
+        stt.runPending({ false })
+        stt.editTranscript(id, "hello, world!")
+        val versions = stt.observeTranscripts(id).first()
+        assertEquals(listOf("hello world", "hello, world!"), versions.map { it.text })
+        assertTrue(versions[1].edited)
+        assertEquals("hello, world!", captures.observeCapture(id).first()!!.transcript)
+    }
+
+    @Test
+    fun recordingInATopicFillsItsEntryWithTheTranscript() = runBlocking {
+        installModel()
+        val topic = knowledge.createTopic("Garden")
+        val id = record(topic)
+        val entry = knowledge.observeEntriesForTopic(topic).first().single()
+        assertEquals("", entry.body)
+        stt.runPending({ false })
+        assertEquals("hello world", knowledge.observeEntriesForTopic(topic).first().single().body)
+    }
+
+    @Test
+    fun chosenLanguageIsPassedAndLongAudioIsChunked() = runBlocking {
+        installModel()
+        language = "ms"
+        val longDecoder = FakeDecoder(seconds = 700)
+        val service = TranscriptionService(db, storage, models, engine, longDecoder, knowledge, scheduler, language = { language }, clock = { now })
+        val id = record()
+        service.runPending({ false })
+        assertTrue(engine.languages.drop(1).all { it == "ms" })
+        // 700 s in 300 s chunks: three calls after the smoke test.
+        assertEquals(4, engine.languages.size)
+        assertEquals("ms", stt.observeTranscripts(id).first().single().language)
+    }
+
+    @Test
+    fun missingAudioFailsPermanentlyWithoutRetrying() = runBlocking {
+        installModel()
+        val id = record()
+        captures.audioFile(id)!!.delete()
+        stt.runPending({ false })
+        assertEquals(JobState.FAILED_PERMANENT.name, job(id, JobKind.TRANSCRIBE).state)
+        assertEquals("AUDIO_MISSING", job(id, JobKind.TRANSCRIBE).errorCategory)
+        assertNull(db.modelDao().latestTranscript(id))
+    }
+}

@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.jyhklam.voi2tx.R
 import com.jyhklam.voi2tx.domain.Capture
 import com.jyhklam.voi2tx.domain.CaptureKind
+import com.jyhklam.voi2tx.domain.JobState
 import com.jyhklam.voi2tx.ui.common.formatCapturedAt
 import com.jyhklam.voi2tx.ui.common.formatDuration
 import com.jyhklam.voi2tx.ui.theme.Voi2TxColors
@@ -246,7 +247,8 @@ private fun CaptureRow(capture: Capture, playing: Boolean, onPlay: () -> Unit, p
         Column(Modifier.weight(1f)) {
             Text(
                 text = when (capture.kind) {
-                    CaptureKind.VOICE -> stringResource(R.string.voice_note) + " · " + formatDuration(capture.durationMillis ?: 0)
+                    CaptureKind.VOICE -> capture.transcript?.takeIf { it.isNotBlank() }
+                        ?: (stringResource(R.string.voice_note) + " · " + formatDuration(capture.durationMillis ?: 0))
                     CaptureKind.PHOTO -> stringResource(R.string.photo)
                     CaptureKind.TEXT -> capture.text.orEmpty()
                 },
@@ -256,6 +258,7 @@ private fun CaptureRow(capture: Capture, playing: Boolean, onPlay: () -> Unit, p
             )
             val meta = buildList {
                 add(formatCapturedAt(capture.capturedAtMillis))
+                if (isVoice && !capture.transcript.isNullOrBlank()) add(formatDuration(capture.durationMillis ?: 0))
                 if (capture.placeLabel != null) add(capture.placeLabel)
                 if (capture.kind != CaptureKind.PHOTO && capture.photoPaths.isNotEmpty()) add("+" + capture.photoPaths.size + " " + stringResource(R.string.photo).lowercase())
             }
@@ -295,6 +298,15 @@ private fun decodeThumbnail(file: File, targetPx: Int): Bitmap? = runCatching {
 private fun StatusChip(capture: Capture) {
     val (label, fg, bg) = when {
         capture.interrupted -> Triple(stringResource(R.string.status_interrupted), Voi2TxColors.Warn, Voi2TxColors.WarnSoft)
+        capture.kind == CaptureKind.VOICE && capture.transcript == null -> when (capture.sttState) {
+            JobState.RUNNING -> Triple(stringResource(R.string.status_transcribing), Voi2TxColors.Ok, Voi2TxColors.OkSoft)
+            JobState.FAILED_RETRYABLE, JobState.FAILED_PERMANENT ->
+                Triple(stringResource(R.string.status_stt_failed), Voi2TxColors.Warn, Voi2TxColors.WarnSoft)
+            else -> Triple(stringResource(R.string.status_saved), Voi2TxColors.Ok, Voi2TxColors.OkSoft)
+        }
+        capture.kind == CaptureKind.VOICE && capture.transcript.isNullOrBlank() ->
+            Triple(stringResource(R.string.status_no_speech), Voi2TxColors.Warn, Voi2TxColors.WarnSoft)
+        capture.kind == CaptureKind.VOICE -> Triple(stringResource(R.string.status_transcribed), Voi2TxColors.Ok, Voi2TxColors.OkSoft)
         else -> Triple(stringResource(R.string.status_saved), Voi2TxColors.Ok, Voi2TxColors.OkSoft)
     }
     Text(

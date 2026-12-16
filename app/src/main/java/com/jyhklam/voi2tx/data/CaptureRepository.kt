@@ -50,7 +50,10 @@ class CaptureRepository(
                 state = CaptureState.valueOf(row.state),
                 capturedAtMillis = row.capturedAt,
                 zoneId = row.zone,
-                text = row.sourceText,
+                // Typed text, or for a recording its transcript: what Inbox filing and AI sorting work from.
+                text = row.sourceText ?: row.transcript,
+                transcript = row.transcript,
+                sttState = row.sttState?.let { JobState.valueOf(it) },
                 durationMillis = row.durationMillis,
                 audioRelativePath = row.audioPath,
                 interrupted = row.interrupted,

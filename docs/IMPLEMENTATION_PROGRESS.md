@@ -18,7 +18,7 @@ needs the topic/entry/task tables from phases 5 and 6 to file results into.
 | 2 Capture | Centred record button, photos, location, widget, Quick Settings tile, shortcuts, Settings, processing queue, schema v2 | Done (device test pending) | v0.2.0 |
 | 5 Knowledge | Topics, entries, links, Inbox, decisions, revisions, merge, undo, schema v3 | Done (device test pending) | v0.3.0 |
 | 6 Tasks/reminders | Tasks, subtasks, due dates, recurrence, reminders with exact alarms, snooze, notification actions, reboot/time-zone reconcile, missed-reminder summary, schema v4 | Done (device test pending) | v0.4.0 |
-| 3 Models/STT | Model registry, downloads, verify, activate/rollback, Whisper STT | Not started | |
+| 3 Models/STT | Trusted catalog, resumable verified downloads, import, activate after smoke test, rollback, remove, start-up reconcile, whisper.cpp JNI, AAC decode + 16 kHz resampling, durable transcription queue, transcript versions, schema v5 | Done (device test pending; live partial transcription deferred) | v0.5.0 |
 | 4 LLM/orchestration | Providers, structured extraction, validation, review | Not started | |
 | 7 Search/RAG | FTS, embeddings, assistant with citations | Not started | |
 | 8 Maintenance | Retention, storage explorer, backup/restore, exports, update check | Not started | |

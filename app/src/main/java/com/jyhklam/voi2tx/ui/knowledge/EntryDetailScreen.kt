@@ -46,6 +46,7 @@ import com.jyhklam.voi2tx.domain.CaptureKind
 import com.jyhklam.voi2tx.domain.DecisionStatus
 import com.jyhklam.voi2tx.domain.EntryType
 import com.jyhklam.voi2tx.domain.Topic
+import com.jyhklam.voi2tx.ui.stt.TranscriptBlock
 import com.jyhklam.voi2tx.ui.tasks.TaskPanel
 import com.jyhklam.voi2tx.ui.common.formatCapturedAt
 import com.jyhklam.voi2tx.ui.common.formatDuration
@@ -159,7 +160,7 @@ fun EntryDetailScreen(
                                     )
                                     Text("  " + stringResource(R.string.source_voice, formatDuration(capture.durationMillis ?: 0)))
                                 }
-                                Text(stringResource(R.string.source_waiting_stt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                TranscriptBlock(capture)
                             }
                             CaptureKind.TEXT -> Text(stringResource(R.string.source_typed), style = MaterialTheme.typography.bodySmall)
                             CaptureKind.PHOTO -> Text(stringResource(R.string.source_photo), style = MaterialTheme.typography.bodySmall)

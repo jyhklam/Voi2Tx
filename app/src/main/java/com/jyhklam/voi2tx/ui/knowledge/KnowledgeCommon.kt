@@ -50,6 +50,7 @@ import com.jyhklam.voi2tx.R
 import com.jyhklam.voi2tx.data.KnowledgeRepository
 import com.jyhklam.voi2tx.data.ReminderInPastException
 import com.jyhklam.voi2tx.data.TaskRepository
+import com.jyhklam.voi2tx.stt.TranscriptionService
 import com.jyhklam.voi2tx.data.TopicCycleException
 import com.jyhklam.voi2tx.data.TopicNameTakenException
 import com.jyhklam.voi2tx.domain.EntryType
@@ -65,6 +66,7 @@ import kotlinx.coroutines.launch
 class KnowledgeOps(
     val repo: KnowledgeRepository,
     val tasks: TaskRepository,
+    val transcription: TranscriptionService,
     private val scope: CoroutineScope,
     private val snackbar: SnackbarHostState,
     private val context: Context,

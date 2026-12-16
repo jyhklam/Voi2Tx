@@ -20,8 +20,26 @@ android {
         minSdk = 26
         targetSdk = 35
         // versionCode must increase with every release that users install.
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
+
+        // On-device speech-to-text (whisper.cpp) is built for 64-bit ARM phones only.
+        ndk { abiFilters += "arm64-v8a" }
+        externalNativeBuild {
+            cmake {
+                // 16 KB page alignment: required by newer Android devices and Google Play for native code.
+                arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
+            }
+        }
+    }
+
+    // Pinned NDK; the GitHub Ubuntu runner image ships it preinstalled.
+    ndkVersion = "27.3.13750724"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     signingConfigs {
@@ -73,6 +91,9 @@ android {
         // targetSdk 35 (Android 15) is deliberate: it is the newest API level AGP 8.7.3 supports and
         // what the test phone runs. Raise it together with AGP, after testing on a device.
         disable += "OldTargetApi"
+        // Native speech-to-text is built for arm64 phones only (the target devices). On x86 devices,
+        // such as Chromebooks, the app installs and works, with on-device transcription shown as unavailable.
+        disable += "ChromeOsAbiSupport"
     }
 }
 
@@ -99,6 +120,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
+    implementation(libs.androidx.work.runtime)
     ksp(libs.androidx.room.compiler)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

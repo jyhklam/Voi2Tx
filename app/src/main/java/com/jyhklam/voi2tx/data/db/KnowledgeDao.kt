@@ -105,6 +105,9 @@ interface KnowledgeDao {
     @Query("$ENTRY_ROW WHERE e.deletedAt IS NULL AND e.captureId = :captureId ORDER BY e.createdAt")
     fun observeEntriesForCapture(captureId: String): Flow<List<EntryRow>>
 
+    @Query("SELECT * FROM entry WHERE captureId = :captureId AND deletedAt IS NULL")
+    suspend fun entriesForCapture(captureId: String): List<EntryEntity>
+
     // Entry-topic links
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertLink(link: EntryTopicEntity): Long
     @Query("DELETE FROM entry_topic WHERE entryId = :entryId AND topicId = :topicId") suspend fun deleteLink(entryId: String, topicId: String)

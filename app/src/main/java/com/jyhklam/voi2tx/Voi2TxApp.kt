@@ -25,6 +25,11 @@ class Voi2TxApp : Application() {
             container.captures.recoverPreparedPhotos { false }
             // Alarms do not survive every situation (force stop, some battery savers); re-set them on each start.
             container.tasks.reconcile()
+            // Installed models are checked (not re-downloaded); interrupted downloads resume; queued recordings run.
+            runCatching {
+                container.models.reconcile(container.preferences.wifiOnly.value)
+                container.workScheduler.processQueue()
+            }
         }
         ReminderNotifications.ensureChannel(this)
         CaptureIntents.publishShortcuts(this)

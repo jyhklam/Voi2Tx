@@ -352,6 +352,20 @@ class KnowledgeRepository(
         )
     }
 
+    /**
+     * Fills in entries made from a recording before it was transcribed (recorded inside a topic or
+     * entry) with the transcript. Only empty bodies are filled, so nothing the user typed is replaced.
+     */
+    suspend fun fillFromTranscript(captureId: String, text: String) = db.withTransaction {
+        if (text.isBlank()) return@withTransaction
+        val now = clock()
+        dao.entriesForCapture(captureId).filter { it.body.isBlank() }.forEach { e ->
+            val body = text.trim().take(MAX_BODY)
+            dao.updateEntry(e.copy(body = body, revision = e.revision + 1, updatedAt = now))
+            revision("entry", e.id, e.revision, JSONObject().put("body", JSONObject().put("from", e.body).put("to", body)), "transcript", now, actor = "STT")
+        }
+    }
+
     /** Files an unsorted capture by hand from the Inbox. */
     suspend fun fileCapture(captureId: String, type: EntryType, topicIds: List<String>, title: String, body: String): String =
         createEntry(type, body, topicIds, title = title, captureId = captureId)
@@ -489,8 +503,8 @@ class KnowledgeRepository(
         return clean
     }
 
-    internal suspend fun revision(type: String, id: String, prior: Int, changes: JSONObject, reason: String, now: Long) {
-        dao.insertRevision(RevisionEntity(UUID.randomUUID().toString(), type, id, prior, prior + 1, changes.toString(), reason, USER, null, now))
+    internal suspend fun revision(type: String, id: String, prior: Int, changes: JSONObject, reason: String, now: Long, actor: String = USER) {
+        dao.insertRevision(RevisionEntity(UUID.randomUUID().toString(), type, id, prior, prior + 1, changes.toString(), reason, actor, null, now))
     }
 
     internal suspend fun record(action: String, affected: List<String>, inverse: JSONObject?) {

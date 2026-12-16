@@ -1,0 +1,117 @@
+package com.jyhklam.voi2tx.models
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.jyhklam.voi2tx.R
+import com.jyhklam.voi2tx.Voi2TxApp
+import java.util.concurrent.TimeUnit
+
+/** WorkManager-backed scheduling: work survives the app being closed and the phone restarting. */
+class WorkManagerModelScheduler(private val context: Context) : ModelWorkScheduler {
+    private val wm get() = WorkManager.getInstance(context)
+
+    override fun download(modelId: String, version: String, wifiOnly: Boolean) {
+        val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
+            .setInputData(workDataOf(KEY_MODEL to modelId, KEY_VERSION to version))
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                    .setRequiresStorageNotLow(true)
+                    .build(),
+            )
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        wm.enqueueUniqueWork(downloadName(modelId, version), ExistingWorkPolicy.KEEP, request)
+    }
+
+    override fun cancelDownload(modelId: String, version: String) {
+        wm.cancelUniqueWork(downloadName(modelId, version))
+    }
+
+    override fun processQueue(delayMillis: Long) {
+        val builder = OneTimeWorkRequestBuilder<TranscriptionWorker>()
+        if (delayMillis > 0) {
+            builder.setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
+        } else {
+            builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+        }
+        // APPEND_OR_REPLACE: a capture saved while a run is going gets its own run afterwards.
+        wm.enqueueUniqueWork(TRANSCRIBE_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, builder.build())
+    }
+
+    companion object {
+        const val KEY_MODEL = "model"
+        const val KEY_VERSION = "version"
+        const val TRANSCRIBE_WORK = "transcribe"
+        fun downloadName(modelId: String, version: String) = "model-download:$modelId:$version"
+    }
+}
+
+class ModelDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val modelId = inputData.getString(WorkManagerModelScheduler.KEY_MODEL) ?: return Result.failure()
+        val version = inputData.getString(WorkManagerModelScheduler.KEY_VERSION) ?: return Result.failure()
+        val container = (applicationContext as Voi2TxApp).container
+        runCatching { setForeground(getForegroundInfo()) }
+        return when (container.models.runDownload(modelId, version, isStopped = { isStopped })) {
+            DownloadOutcome.Done -> Result.success()
+            DownloadOutcome.Failed -> Result.failure()
+            DownloadOutcome.Retry, DownloadOutcome.Stopped -> Result.retry()
+        }
+    }
+
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        foregroundInfo(applicationContext, NOTIFICATION_DOWNLOAD, applicationContext.getString(R.string.model_downloading_notification))
+}
+
+class TranscriptionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val container = (applicationContext as Voi2TxApp).container
+        container.transcription.runPending(isStopped = { isStopped })
+        return Result.success()
+    }
+
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        foregroundInfo(applicationContext, NOTIFICATION_TRANSCRIBE, applicationContext.getString(R.string.transcribing_notification))
+}
+
+private const val CHANNEL = "processing"
+private const val NOTIFICATION_DOWNLOAD = 2001
+private const val NOTIFICATION_TRANSCRIBE = 2002
+
+private fun foregroundInfo(context: Context, id: Int, text: String): ForegroundInfo {
+    val nm = context.getSystemService(NotificationManager::class.java)
+    if (nm.getNotificationChannel(CHANNEL) == null) {
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL, context.getString(R.string.processing_channel), NotificationManager.IMPORTANCE_LOW),
+        )
+    }
+    val notification: Notification = NotificationCompat.Builder(context, CHANNEL)
+        .setSmallIcon(R.drawable.ic_mic)
+        .setContentTitle(text)
+        .setOngoing(true)
+        .setSilent(true)
+        .setProgress(0, 0, true)
+        .build()
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        ForegroundInfo(id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+    } else {
+        ForegroundInfo(id, notification)
+    }
+}

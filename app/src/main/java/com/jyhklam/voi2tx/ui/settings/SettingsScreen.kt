@@ -62,6 +62,8 @@ private data class StorageUsage(val recordings: Long, val attachments: Long, val
 fun SettingsScreen(
     storage: StorageRoots,
     queue: Map<JobKind, Map<JobState, Int>>,
+    activeSttModel: String?,
+    onOpenModels: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -90,6 +92,15 @@ fun SettingsScreen(
             Section(stringResource(R.string.settings_recording)) {
                 Body(stringResource(R.string.settings_recording_format))
                 Body(stringResource(R.string.settings_recording_safety))
+            }
+            Section(stringResource(R.string.settings_stt)) {
+                Body(
+                    if (activeSttModel != null) stringResource(R.string.settings_stt_active, activeSttModel)
+                    else stringResource(R.string.settings_stt_none),
+                )
+                OutlinedButton(onClick = onOpenModels, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.settings_stt_manage))
+                }
             }
             Section(stringResource(R.string.settings_quick_capture)) {
                 Body(stringResource(R.string.settings_quick_capture_body))

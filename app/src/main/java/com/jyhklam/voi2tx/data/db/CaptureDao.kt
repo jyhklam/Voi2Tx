@@ -22,6 +22,10 @@ data class CaptureWithAudio(
     val placeLabel: String?,
     val placeLatitude: Double?,
     val placeLongitude: Double?,
+    /** Latest transcript version (an edit if there is one), for voice captures. */
+    val transcript: String?,
+    /** State of the speech-to-text job, for voice captures. */
+    val sttState: String?,
 )
 
 data class JobCount(val kind: String, val state: String, val count: Int)
@@ -46,7 +50,9 @@ interface CaptureDao {
         SELECT c.id, c.kind, c.state, c.capturedAt, c.zone, c.sourceText, c.durationMillis, c.interrupted,
                (SELECT a.path FROM media_asset a WHERE a.captureId = c.id AND a.kind = 'AUDIO' AND a.removedAt IS NULL LIMIT 1) AS audioPath,
                (SELECT group_concat(p.path, '|') FROM media_asset p WHERE p.captureId = c.id AND p.kind = 'PHOTO' AND p.removedAt IS NULL) AS photoPaths,
-               l.label AS placeLabel, l.latitude AS placeLatitude, l.longitude AS placeLongitude
+               l.label AS placeLabel, l.latitude AS placeLatitude, l.longitude AS placeLongitude,
+               (SELECT t.text FROM transcript t WHERE t.captureId = c.id ORDER BY t.version DESC LIMIT 1) AS transcript,
+               (SELECT j.state FROM job j WHERE j.captureId = c.id AND j.kind = 'TRANSCRIBE' ORDER BY j.createdAt DESC LIMIT 1) AS sttState
         FROM capture c
         LEFT JOIN location l ON l.id = (SELECT l2.id FROM location l2 WHERE l2.captureId = c.id ORDER BY l2.timestamp DESC LIMIT 1)
         WHERE c.deletedAt IS NULL AND c.state != 'CANCELED'
@@ -61,7 +67,9 @@ interface CaptureDao {
         SELECT c.id, c.kind, c.state, c.capturedAt, c.zone, c.sourceText, c.durationMillis, c.interrupted,
                (SELECT a.path FROM media_asset a WHERE a.captureId = c.id AND a.kind = 'AUDIO' AND a.removedAt IS NULL LIMIT 1) AS audioPath,
                (SELECT group_concat(p.path, '|') FROM media_asset p WHERE p.captureId = c.id AND p.kind = 'PHOTO' AND p.removedAt IS NULL) AS photoPaths,
-               l.label AS placeLabel, l.latitude AS placeLatitude, l.longitude AS placeLongitude
+               l.label AS placeLabel, l.latitude AS placeLatitude, l.longitude AS placeLongitude,
+               (SELECT t.text FROM transcript t WHERE t.captureId = c.id ORDER BY t.version DESC LIMIT 1) AS transcript,
+               (SELECT j.state FROM job j WHERE j.captureId = c.id AND j.kind = 'TRANSCRIBE' ORDER BY j.createdAt DESC LIMIT 1) AS sttState
         FROM capture c
         LEFT JOIN location l ON l.id = (SELECT l2.id FROM location l2 WHERE l2.captureId = c.id ORDER BY l2.timestamp DESC LIMIT 1)
         WHERE c.id = :id
