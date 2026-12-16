@@ -102,6 +102,11 @@ fun SettingsScreen(
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) granted(context, Manifest.permission.POST_NOTIFICATIONS) else null,
                     )
                     PermissionRow(stringResource(R.string.perm_location), granted(context, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    PermissionRow(
+                        stringResource(R.string.perm_exact_alarms),
+                        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) null
+                        else context.getSystemService(android.app.AlarmManager::class.java).canScheduleExactAlarms(),
+                    )
                 }
                 OutlinedButton(
                     onClick = {

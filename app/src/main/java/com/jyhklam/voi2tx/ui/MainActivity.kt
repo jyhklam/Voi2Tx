@@ -71,6 +71,7 @@ import com.jyhklam.voi2tx.ui.home.HomeViewModel
 import com.jyhklam.voi2tx.ui.recording.RecordingScreen
 import com.jyhklam.voi2tx.ui.recording.SavedScreen
 import com.jyhklam.voi2tx.ui.settings.SettingsScreen
+import com.jyhklam.voi2tx.ui.tasks.TasksScreen
 import com.jyhklam.voi2tx.ui.theme.Voi2TxTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -101,11 +102,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) launchAction.value = intent?.action
+        if (savedInstanceState == null) launchAction.value = actionOf(intent)
         val container = (application as Voi2TxApp).container
         setContent {
             Voi2TxTheme {
-                val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.captures, container.knowledge))
+                val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.captures, container.knowledge, container.tasks))
                 val action by launchAction.collectAsStateWithLifecycle()
                 App(vm, container, action, consumeAction = { launchAction.value = null })
             }
@@ -114,7 +115,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        launchAction.value = intent.action
+        launchAction.value = actionOf(intent)
+    }
+
+    private fun actionOf(intent: Intent?): String? {
+        val entry = intent?.getStringExtra(EXTRA_OPEN_ENTRY)
+        return if (entry != null) OPEN_ENTRY_PREFIX + entry else intent?.action
+    }
+
+    companion object {
+        /** Extra naming an entry (usually a task) to open, from a reminder notification. */
+        const val EXTRA_OPEN_ENTRY = "openEntry"
+        const val ACTION_OPEN_TASKS = "com.jyhklam.voi2tx.action.OPEN_TASKS"
+        internal const val OPEN_ENTRY_PREFIX = "open-entry:"
     }
 }
 
@@ -132,6 +145,8 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
     var pendingCamera by rememberSaveable(stateSaver = PreparedPhotoSaver) { mutableStateOf(null) }
     val topics by vm.topics.collectAsStateWithLifecycle()
     val unfiled by vm.unfiled.collectAsStateWithLifecycle()
+    val tasks by vm.tasks.collectAsStateWithLifecycle()
+    val standalone by vm.standaloneReminders.collectAsStateWithLifecycle()
     // Screens opened on top of the tabs: "topic:<id>", "entry:<id>", "inbox", "history", "settings".
     val routes = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) { mutableStateListOf<String>() }
     fun open(route: String) { routes.add(route) }
@@ -141,7 +156,7 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
     var pendingRecordContext by rememberSaveable(stateSaver = CaptureContextSaver) { mutableStateOf(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val ops = remember { KnowledgeOps(container.knowledge, scope, snackbar, context) }
+    val ops = remember { KnowledgeOps(container.knowledge, container.tasks, scope, snackbar, context) }
 
     val micDenied = stringResource(R.string.mic_permission_needed)
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -182,6 +197,15 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                 routes.clear()
                 typingContext = null
                 typing = true
+            }
+            MainActivity.ACTION_OPEN_TASKS -> {
+                routes.clear()
+                tab = Tab.TASKS
+            }
+            else -> if (launchAction?.startsWith(MainActivity.OPEN_ENTRY_PREFIX) == true) {
+                routes.clear()
+                tab = Tab.TASKS
+                routes.add("entry:" + launchAction.removePrefix(MainActivity.OPEN_ENTRY_PREFIX))
             }
         }
         if (launchAction != null) consumeAction()
@@ -319,7 +343,15 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                                 onOpenHistory = { open("history") },
                                 modifier = m,
                             )
-                            Tab.TASKS -> NotBuiltYet(stringResource(R.string.tab_tasks), stringResource(R.string.tasks_later), m)
+                            Tab.TASKS -> TasksScreen(
+                                tasks = tasks,
+                                standalone = standalone,
+                                allTopics = topics,
+                                scheduler = container.reminderScheduler,
+                                onOpenTask = openEntry,
+                                onRecord = { startRecordingIn(it) },
+                                modifier = m,
+                            )
                             Tab.ASSISTANT -> NotBuiltYet(stringResource(R.string.tab_assistant), stringResource(R.string.assistant_later), m)
                         }
                     }

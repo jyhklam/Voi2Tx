@@ -98,7 +98,13 @@ fun InboxScreen(
             allTopics = allTopics,
             onFile = { type, topicIds, title, body ->
                 filing = null
-                ops.run(ops.msg(R.string.filed)) { fileCapture(capture.id, type, topicIds, title, body) }
+                ops.run(ops.msg(R.string.filed)) {
+                    if (type == EntryType.TASK) {
+                        ops.tasks.createTask(title.ifBlank { body.lineSequence().firstOrNull().orEmpty().take(120) }.ifBlank { "Task" }, body, topicIds, captureId = capture.id)
+                    } else {
+                        fileCapture(capture.id, type, topicIds, title, body)
+                    }
+                }
             },
             onDismiss = { filing = null },
         )
@@ -133,7 +139,7 @@ private fun FileCaptureSheet(
             Text(stringResource(R.string.file_capture), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(captureHeadline(capture), maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(R.string.file_as), style = MaterialTheme.typography.labelLarge)
-            TypeChips(type, { type = it })
+            TypeChips(type, { type = it }, EntryType.manual + EntryType.TASK)
             Text(stringResource(R.string.choose_topics), style = MaterialTheme.typography.labelLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 chosen.forEach { id ->

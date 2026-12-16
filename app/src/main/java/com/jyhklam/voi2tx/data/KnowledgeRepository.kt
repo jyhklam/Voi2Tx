@@ -43,6 +43,13 @@ class KnowledgeRepository(
 ) {
     private val dao = db.knowledgeDao()
 
+    /** Undo operations owned by other repositories (tasks and reminders), keyed by op name. */
+    private val undoHandlers = mutableMapOf<String, suspend (JSONObject) -> Unit>()
+
+    fun registerUndo(op: String, handler: suspend (JSONObject) -> Unit) {
+        undoHandlers[op] = handler
+    }
+
     /** The most recent operation recorded by this repository, for an immediate "Undo" button. */
     @Volatile var lastActivityId: String? = null
         private set
@@ -228,6 +235,7 @@ class KnowledgeRepository(
         origin: AssociationOrigin = AssociationOrigin.MANUAL,
         supersedesEntryId: String? = null,
         extractionKey: String? = null,
+        recordActivity: Boolean = true,
     ): String = db.withTransaction {
         if (extractionKey != null) dao.entryByExtractionKey(extractionKey)?.let { return@withTransaction it.id }
         require(body.isNotBlank() || title.isNotBlank() || captureId != null) { "An entry needs some content" }
@@ -251,11 +259,13 @@ class KnowledgeRepository(
                 inverse.put("restoreDecision", decisionJson(supersedesEntryId, old))
             }
         }
-        record(
-            if (supersedesEntryId != null) "Replaced a decision" else "Added ${type.label()}",
-            listOf(id) + topicIds,
-            inverse,
-        )
+        if (recordActivity) {
+            record(
+                if (supersedesEntryId != null) "Replaced a decision" else "Added ${type.label()}",
+                listOf(id) + topicIds,
+                inverse,
+            )
+        }
         id
     }
 
@@ -402,7 +412,7 @@ class KnowledgeRepository(
             "link" -> dao.insertLink(EntryTopicEntity(cmd.getString("entryId"), cmd.getString("topicId"), cmd.getString("origin"), now))
             "unlink" -> dao.deleteLink(cmd.getString("entryId"), cmd.getString("topicId"))
             "unmerge" -> unmerge(cmd, now)
-            else -> error("Unknown undo operation")
+            else -> undoHandlers[cmd.getString("op")]?.invoke(cmd) ?: error("Unknown undo operation")
         }
     }
 
@@ -479,11 +489,11 @@ class KnowledgeRepository(
         return clean
     }
 
-    private suspend fun revision(type: String, id: String, prior: Int, changes: JSONObject, reason: String, now: Long) {
+    internal suspend fun revision(type: String, id: String, prior: Int, changes: JSONObject, reason: String, now: Long) {
         dao.insertRevision(RevisionEntity(UUID.randomUUID().toString(), type, id, prior, prior + 1, changes.toString(), reason, USER, null, now))
     }
 
-    private suspend fun record(action: String, affected: List<String>, inverse: JSONObject?) {
+    internal suspend fun record(action: String, affected: List<String>, inverse: JSONObject?) {
         val id = UUID.randomUUID().toString()
         lastActivityId = id
         dao.insertActivity(

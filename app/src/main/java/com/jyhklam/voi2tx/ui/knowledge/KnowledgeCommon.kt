@@ -48,6 +48,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jyhklam.voi2tx.R
 import com.jyhklam.voi2tx.data.KnowledgeRepository
+import com.jyhklam.voi2tx.data.ReminderInPastException
+import com.jyhklam.voi2tx.data.TaskRepository
 import com.jyhklam.voi2tx.data.TopicCycleException
 import com.jyhklam.voi2tx.data.TopicNameTakenException
 import com.jyhklam.voi2tx.domain.EntryType
@@ -62,6 +64,7 @@ import kotlinx.coroutines.launch
  */
 class KnowledgeOps(
     val repo: KnowledgeRepository,
+    val tasks: TaskRepository,
     private val scope: CoroutineScope,
     private val snackbar: SnackbarHostState,
     private val context: Context,
@@ -94,6 +97,7 @@ class KnowledgeOps(
     fun describe(error: Throwable): String = when (error) {
         is TopicNameTakenException -> context.getString(R.string.error_topic_taken)
         is TopicCycleException -> context.getString(R.string.error_topic_cycle)
+        is ReminderInPastException -> context.getString(R.string.error_past)
         else -> context.getString(R.string.error_generic, error.message ?: error.javaClass.simpleName)
     }
 }

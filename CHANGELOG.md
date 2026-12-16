@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0 (development build)
+
+Build phase 6 (tasks and reminders). Everything works without AI.
+
+### Added
+- Tasks tab: Planned (overdue, today, upcoming, no date), By topic, and Completed views. Tick a task to complete it; Undo puts it back. (R09)
+- Tasks have a title, notes, priority, topics, a due date with or without a time, subtasks, and a repeat rule: daily, weekdays, weekly on chosen days, monthly or yearly, every N. Completing a repeating task moves it to its next date. (R09)
+- Reminders on a task or on their own. Each one fires as a notification with Done, Snooze 10 min and Snooze 1 h. Tapping it opens the task. Reminders less than 30 seconds in the future are refused. (R10)
+- Reliable timing: exact alarms are used when Android allows them. Otherwise the Tasks tab says reminders may be a few minutes late and links to the setting. Settings shows the exact-alarm status. (R10, R16)
+- Reminders survive restarts. After a reboot, app update, clock change or time-zone change, every alarm is set again. Reminders missed while the phone was off are shown once in a summary notification instead of firing late one by one. (R10)
+- Times are stored with the time zone they were set in, so "9:00" stays 9:00 local time after travel. (R10)
+- Contextual capture: typing inside a topic or a task can file the text as a task (as a subtask when typed on a task). The Inbox can file a capture as a task. (R02, R06, R09)
+- Database schema version 4: recurrence, task and reminder tables, added through a non-destructive auto-migration. (R17)
+- 23 new tests for recurrence rules (month ends, leap years, weekdays), due dates in the capture time zone, snooze, completion of repeating tasks, stale alarms, reboot reconcile, no duplicate alarms, undo, and filing a typed capture as a task. 51 tests in total. (T08, T09)
+
+### Known limitations
+- Notifications need the notification permission, which is asked when you first add a reminder.
+- Honor's battery manager (MagicOS) can still delay or block alarms for apps it puts to sleep. If reminders arrive late, set Voi2Tx to "Manage manually" with auto-launch allowed in Settings, Battery, App launch.
+- AI does not create tasks from recordings yet (phase 4).
+
 ## 0.3.0 (development build)
 
 Build phase 5 (knowledge): topics, entries and the Inbox, all working by hand before AI arrives.

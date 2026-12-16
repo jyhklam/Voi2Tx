@@ -46,6 +46,7 @@ import com.jyhklam.voi2tx.domain.CaptureKind
 import com.jyhklam.voi2tx.domain.DecisionStatus
 import com.jyhklam.voi2tx.domain.EntryType
 import com.jyhklam.voi2tx.domain.Topic
+import com.jyhklam.voi2tx.ui.tasks.TaskPanel
 import com.jyhklam.voi2tx.ui.common.formatCapturedAt
 import com.jyhklam.voi2tx.ui.common.formatDuration
 import kotlinx.coroutines.flow.flowOf
@@ -89,7 +90,7 @@ fun EntryDetailScreen(
             IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
             Text(typeLabel(e.type), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             if (!e.deleted) {
-                TextButton(onClick = { editing = true }) { Text(stringResource(R.string.edit)) }
+                if (e.type != EntryType.TASK) TextButton(onClick = { editing = true }) { Text(stringResource(R.string.edit)) }
                 Row {
                     IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.more)) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -110,6 +111,9 @@ fun EntryDetailScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+            }
+            if (e.type == EntryType.TASK && !e.deleted) {
+                item { TaskPanel(e.id, allTopics, onOpenTask = onOpenEntry) }
             }
             e.decisionStatus?.let { status ->
                 item {
@@ -255,7 +259,9 @@ fun EntryDetailScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    ops.run(ops.msg(R.string.done_msg), onSuccess = onBack) { deleteEntry(e.id) }
+                    ops.run(ops.msg(R.string.done_msg), onSuccess = onBack) {
+                        if (e.type == EntryType.TASK) ops.tasks.deleteTask(e.id) else deleteEntry(e.id)
+                    }
                 }) { Text(stringResource(R.string.delete)) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },

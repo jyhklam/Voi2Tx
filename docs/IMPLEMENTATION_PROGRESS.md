@@ -17,7 +17,7 @@ needs the topic/entry/task tables from phases 5 and 6 to file results into.
 | 1 Foundation | Gradle, app shell, Room v1, storage roots, CI, release workflow | Done | v0.1.0 |
 | 2 Capture | Centred record button, photos, location, widget, Quick Settings tile, shortcuts, Settings, processing queue, schema v2 | Done (device test pending) | v0.2.0 |
 | 5 Knowledge | Topics, entries, links, Inbox, decisions, revisions, merge, undo, schema v3 | Done (device test pending) | v0.3.0 |
-| 6 Tasks/reminders | Tasks, recurrence, alarms, notifications, reboot reconcile | Not started | |
+| 6 Tasks/reminders | Tasks, subtasks, due dates, recurrence, reminders with exact alarms, snooze, notification actions, reboot/time-zone reconcile, missed-reminder summary, schema v4 | Done (device test pending) | v0.4.0 |
 | 3 Models/STT | Model registry, downloads, verify, activate/rollback, Whisper STT | Not started | |
 | 4 LLM/orchestration | Providers, structured extraction, validation, review | Not started | |
 | 7 Search/RAG | FTS, embeddings, assistant with citations | Not started | |

@@ -8,6 +8,9 @@ import android.content.ContentResolver
 import android.net.Uri
 import com.jyhklam.voi2tx.data.CaptureRepository
 import com.jyhklam.voi2tx.data.KnowledgeRepository
+import com.jyhklam.voi2tx.data.TaskRepository
+import com.jyhklam.voi2tx.domain.Reminder
+import com.jyhklam.voi2tx.domain.TaskItem
 import com.jyhklam.voi2tx.domain.EntryType
 import com.jyhklam.voi2tx.domain.Topic
 import kotlinx.coroutines.flow.combine
@@ -24,7 +27,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class HomeViewModel(private val repository: CaptureRepository, knowledge: KnowledgeRepository) : ViewModel() {
+class HomeViewModel(
+    private val repository: CaptureRepository,
+    knowledge: KnowledgeRepository,
+    taskRepository: TaskRepository,
+) : ViewModel() {
+
+    val tasks: StateFlow<List<TaskItem>> = taskRepository.observeTasks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val standaloneReminders: StateFlow<List<Reminder>> = taskRepository.observeStandaloneReminders()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val recent: StateFlow<List<Capture>> = repository.observeRecent()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -107,8 +120,12 @@ class HomeViewModel(private val repository: CaptureRepository, knowledge: Knowle
         stopPlayback()
     }
 
-    class Factory(private val repository: CaptureRepository, private val knowledge: KnowledgeRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val repository: CaptureRepository,
+        private val knowledge: KnowledgeRepository,
+        private val tasks: TaskRepository,
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = HomeViewModel(repository, knowledge) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = HomeViewModel(repository, knowledge, tasks) as T
     }
 }
