@@ -53,6 +53,7 @@ import com.jyhklam.voi2tx.models.ModelItem
 import com.jyhklam.voi2tx.models.ModelOrigin
 import com.jyhklam.voi2tx.models.ModelRepository
 import com.jyhklam.voi2tx.models.ModelStatus
+import com.jyhklam.voi2tx.models.ModelTask
 import com.jyhklam.voi2tx.models.SmokeTestFailedException
 import com.jyhklam.voi2tx.models.UnverifiedModelException
 import com.jyhklam.voi2tx.stt.EngineProblem
@@ -71,7 +72,8 @@ fun ModelsScreen(
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val items by remember { models.observeModels() }.collectAsStateWithLifecycle(emptyList())
+    val all by remember { models.observeModels() }.collectAsStateWithLifecycle(emptyList())
+    val items = all.filter { it.task == ModelTask.STT }
     val wifiOnly by preferences.wifiOnly.collectAsStateWithLifecycle()
     val language by preferences.sttLanguage.collectAsStateWithLifecycle()
     var message by remember { mutableStateOf<String?>(null) }
@@ -210,14 +212,14 @@ private val LANGUAGES = listOf(
 )
 
 @Composable
-private fun Card(content: @Composable () -> Unit) {
+internal fun Card(content: @Composable () -> Unit) {
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
     }
 }
 
 @Composable
-private fun ModelCard(
+internal fun ModelCard(
     item: ModelItem,
     busy: Boolean,
     onDownload: () -> Unit,
@@ -296,5 +298,8 @@ private fun statusText(item: ModelItem): String {
 private fun modelDescription(modelId: String): Int = when (modelId) {
     "whisper-tiny-q5_1" -> R.string.model_desc_tiny
     "whisper-base-q5_1" -> R.string.model_desc_base
+    "qwen3-0.6b-q8_0" -> R.string.model_desc_qwen_lite
+    "qwen3-1.7b-q4_k_m" -> R.string.model_desc_qwen_balanced
+    "qwen3-4b-q4_k_m" -> R.string.model_desc_qwen_advanced
     else -> R.string.model_desc_small
 }

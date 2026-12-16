@@ -76,6 +76,10 @@ interface KnowledgeDao {
     @Query("DELETE FROM topic_alias WHERE id = :id") suspend fun deleteAlias(id: String)
     @Query("SELECT * FROM topic_alias WHERE topicId = :topicId ORDER BY alias COLLATE NOCASE") fun observeAliases(topicId: String): Flow<List<TopicAliasEntity>>
     @Query("SELECT * FROM topic_alias WHERE topicId = :topicId AND normalisedAlias = :normalised") suspend fun alias(topicId: String, normalised: String): TopicAliasEntity?
+    /** Topics the AI may file into: not deleted, merged or archived. */
+    @Query("SELECT * FROM topic WHERE deletedAt IS NULL AND status NOT IN ('MERGED', 'ARCHIVED') ORDER BY updatedAt DESC")
+    suspend fun liveTopics(): List<TopicEntity>
+    @Query("SELECT * FROM topic_alias") suspend fun allAliases(): List<TopicAliasEntity>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertRelation(relation: TopicRelationEntity): Long
     @Query("DELETE FROM topic_relation WHERE fromTopicId = :from AND toTopicId = :to AND relationType = :type") suspend fun deleteRelation(from: String, to: String, type: String)

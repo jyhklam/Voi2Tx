@@ -64,6 +64,8 @@ fun SettingsScreen(
     queue: Map<JobKind, Map<JobState, Int>>,
     activeSttModel: String?,
     onOpenModels: () -> Unit,
+    aiSummary: String,
+    onOpenAi: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -100,6 +102,12 @@ fun SettingsScreen(
                 )
                 OutlinedButton(onClick = onOpenModels, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.settings_stt_manage))
+                }
+            }
+            Section(stringResource(R.string.settings_ai)) {
+                Body(aiSummary)
+                OutlinedButton(onClick = onOpenAi, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.settings_ai_manage))
                 }
             }
             Section(stringResource(R.string.settings_quick_capture)) {

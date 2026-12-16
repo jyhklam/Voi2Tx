@@ -80,10 +80,15 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
         foregroundInfo(applicationContext, NOTIFICATION_DOWNLOAD, applicationContext.getString(R.string.model_downloading_notification))
 }
 
+/**
+ * Background processing: speech-to-text, then AI sorting of what was transcribed or typed. The
+ * class keeps its first name because WorkManager stores it with queued work.
+ */
 class TranscriptionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as Voi2TxApp).container
         container.transcription.runPending(isStopped = { isStopped })
+        if (!isStopped) container.extraction.runPending(isStopped = { isStopped })
         return Result.success()
     }
 

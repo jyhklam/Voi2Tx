@@ -78,6 +78,7 @@ class TaskRepository(
         parentTaskId: String? = null,
         captureId: String? = null,
         extractionKey: String? = null,
+        origin: com.jyhklam.voi2tx.domain.AssociationOrigin = com.jyhklam.voi2tx.domain.AssociationOrigin.MANUAL,
     ): String = db.withTransaction {
         if (extractionKey != null) kdao.entryByExtractionKey(extractionKey)?.let { return@withTransaction it.id }
         require(title.isNotBlank() || notes.isNotBlank()) { "A task needs a title" }
@@ -90,6 +91,7 @@ class TaskRepository(
         reminders.forEach { requireFuture(it, z) }
         val id = knowledge.createEntry(
             EntryType.TASK, notes, topicIds, title = title, captureId = captureId, recordActivity = false, extractionKey = extractionKey,
+            origin = origin,
         )
         val recurrenceId = recurrence?.let { newRecurrence(it, dueAnchor(due!!), z) }
         dao.insertTask(

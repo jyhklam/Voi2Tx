@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.6.0 (development build)
+
+Build phase 4 (AI sorting). Saved notes and transcripts can now be filed for you, on the phone or with a provider you choose.
+
+### Added
+- Settings, AI sorting, with three choices: Off (the default), This phone, or Provider. Nothing is sorted or sent anywhere until you choose. (R10, R15)
+- On-phone AI with llama.cpp v1.1.1 (MIT licence), built into the app as a second native library. Three Qwen3 models (Apache-2.0) to download: 0.6B Lite (640 MB), 1.7B Balanced (1.1 GB, recommended) and 4B Advanced (2.5 GB). They are pinned and checked by SHA-256 like the speech models, and become active only after a short test run. (R10, R11)
+- Providers: Anthropic, Gemini, or any OpenAI-compatible server (for example OpenAI, or Ollama behind HTTPS). You enter the model ID and API key; the key is encrypted with a key held in the Android Keystore. HTTPS only. A Test button checks the setup with a made-up sentence, never one of your notes. Switching to a provider asks for confirmation. (R10, R15)
+- What the AI does: it splits a capture into entries (note, idea, task, decision, question, event, progress), picks topics from your existing ones, and reads dates such as "tomorrow at 10" relative to when you spoke. A reminder is set only if you asked for one. (R05, R06, R09)
+- Strict checking: local models must answer in a fixed format (a grammar), providers in a fixed JSON schema, and every answer is checked again. The model sees topics only as short labels (t1, t2…), so it cannot invent or touch anything else. Bad answers are retried up to three times and never change anything. (R16)
+- Applied by itself only when it is clearly right: every topic is one you already have, it is named in what you said (or you recorded inside it), and nothing was marked unsure. Otherwise the suggestion waits in the Inbox with the reason, to Accept, Edit or Dismiss. New topics are created only when you accept. Everything the AI adds can be undone. (R06, R07)
+- Notes made inside a topic are already filed there; the AI only adds tasks it finds in them. Notes you filed by hand are never re-sorted. (R06)
+- Privacy: topics marked Private are never sent to a provider, nor are notes recorded inside them; topics marked Approved server go only to a server you marked as your own. Recordings and photos are never sent. (R15)
+- Database schema version 6: AI suggestions, through a non-destructive auto-migration. (R17)
+- Tests for the validator, the provider request formats and error handling, the sorting rules, privacy filtering, retries, undo, and per-task model activation, plus opt-in tests that run a real Qwen3 model through the app's llama.cpp bridge. (T06, T07)
+
+### Measured
+- On the build machine (x86-64 CPU, 4 threads, not a phone), through the app's own llama.cpp bridge and prompt, for "Remind me to call the plumber tomorrow at 10am about the kitchen sink leak" with topics Home (alias kitchen) and Work:
+  - Qwen3 1.7B Balanced answered in about 23–25 seconds: a task, due 17 December 10:00, with a reminder. Correct, except that it also picked Work.
+  - Qwen3 0.6B Lite answered in about 13–18 seconds: a task with a reminder, but it missed the date and also picked Work.
+  - Both answers passed the validator. Because Work is not named in the note, the safety rule held both back for review instead of filing them; small local models often add extra topics, so expect more Inbox suggestions on the phone than with a provider. Phone speed has not been measured yet.
+
+### Changed
+- Typed notes are now queued for AI sorting as soon as they are saved (they wait untouched while AI sorting is off).
+- The APK is larger because of the second native library.
+
+### Known limitations
+- On-phone AI needs the same 64-bit ARM processor features as speech-to-text. Phone speed has not been measured yet.
+- Small local models make mistakes, which is why unclear results wait for you. The Lite model is noticeably weaker than Balanced.
+- Provider addresses must use HTTPS; a home server without HTTPS cannot be used yet.
+
 ## 0.5.0 (development build)
 
 Build phase 3 (models and speech-to-text). Recordings are now transcribed on the phone.
@@ -28,7 +59,7 @@ Build phase 3 (models and speech-to-text). Recordings are now transcribed on the
 ### Known limitations
 - On-device speech-to-text needs a 64-bit ARM phone with ARMv8.2 half-precision and dot-product instructions (most phones from 2018 onward, including the Honor Magic V3). Other phones keep recordings but show speech-to-text as unavailable.
 - Live (while-you-speak) transcription is not included yet.
-- AI sorting of transcripts comes in the next phase; they wait in the queue until then.
+- AI sorting of transcripts comes in the next phase; they wait in the queue until then. (Done in 0.6.0.)
 
 ## 0.4.0 (development build)
 

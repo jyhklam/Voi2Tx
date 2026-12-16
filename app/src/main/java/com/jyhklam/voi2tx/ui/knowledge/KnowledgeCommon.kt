@@ -67,6 +67,7 @@ class KnowledgeOps(
     val repo: KnowledgeRepository,
     val tasks: TaskRepository,
     val transcription: TranscriptionService,
+    val extraction: com.jyhklam.voi2tx.ai.ExtractionService,
     private val scope: CoroutineScope,
     private val snackbar: SnackbarHostState,
     private val context: Context,

@@ -4,18 +4,19 @@ Voi2Tx is an Android app for capturing thoughts by voice or text with as little 
 It saves everything on your phone first and organises it with AI later.
 The full product plan is in the `Voi2Tx_*_v1.0.md` documents, and `AGENTS.md` holds the engineering rules.
 
-**Status:** early development (build phases 1, 2, 3, 5 and 6 of 10 done). Not production ready.
+**Status:** early development (build phases 1 to 6 of 10 done). Not production ready.
 
 ## What works in this build
 
 - **Capture:** a big record button in the middle of Home. Recording continues with the screen locked and is saved as you speak. Typed notes, photos (camera or gallery) and places. A home-screen widget, a Quick Settings tile and app-icon shortcuts for one-tap capture.
 - **Speech-to-text on the phone:** choose a Whisper model in Settings, Speech-to-text. It downloads once (checked against a checksum built into the app) and then transcribes offline. Recordings never leave the phone. Transcripts stay in the spoken language; your corrections are saved as new versions and the original is kept.
 - **Topics:** topics and subtopics, notes, ideas, decisions, questions, events and progress, filed by hand or by recording or typing inside a topic. One entry can sit in several topics. Rename, move, merge, archive, with Undo and a change history.
-- **Inbox:** captures not yet in a topic, to file by hand.
+- **AI sorting (optional, off by default):** on the phone with a downloaded Qwen3 model, or with your own Anthropic, Gemini or OpenAI-compatible provider. Clear notes are filed for you; unclear ones wait in the Inbox as suggestions to accept, edit or dismiss. Private topics never leave the phone.
+- **Inbox:** captures not yet in a topic, with AI suggestions when there are any, or to file by hand.
 - **Tasks and reminders:** due dates, priorities, subtasks, repeating tasks, and reminders with Done and Snooze from the notification. Reminders are set again after a restart or time-zone change.
-- **Settings:** permissions, storage use, the processing queue and speech-to-text models.
+- **Settings:** permissions, storage use, the processing queue, speech-to-text models and AI sorting.
 
-Not built yet: AI sorting of captures, search and the assistant, backup and export, app lock and privacy controls.
+Not built yet: search and the assistant, backup and export, app lock and the remaining privacy controls.
 Those parts say so in the app.
 
 ## Install on your phone
@@ -27,7 +28,7 @@ Those parts say so in the app.
 ## Build it yourself
 
 Requirements: JDK 17 or newer and the Android SDK (platform 35, build tools 35, NDK 27.3.13750724, CMake 3.22.1).
-The native speech-to-text library builds [whisper.cpp](https://github.com/ggml-org/whisper.cpp) v1.9.6 (MIT licence), fetched from GitHub at a pinned commit during the first build.
+The native libraries build [whisper.cpp](https://github.com/ggml-org/whisper.cpp) v1.9.6 and [llama.cpp](https://github.com/ggml-org/llama.cpp) v1.1.1 (both MIT licence), fetched from GitHub at pinned commits during the first build.
 
 ```bash
 ./gradlew lintDebug testDebugUnitTest assembleDebug
@@ -38,6 +39,8 @@ Tests use Robolectric, which downloads an Android runtime from Maven Central on 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 `WhisperHostTest` checks the real engine on your computer and is skipped unless you opt in: build the JNI library for the host with `cmake -S app/src/main/cpp -B build-host && cmake --build build-host`, then set `VOI2TX_HOST_WHISPER_LIB` (the built `libvoi2tx_whisper.so`), `VOI2TX_WHISPER_MODEL` (a downloaded `ggml-*.bin`), `VOI2TX_JFK_WAV` (whisper.cpp's `samples/jfk.wav`) and, to test a real download, `VOI2TX_NETWORK_TEST=1`.
+
+`LlamaHostTest` does the same for on-phone AI: build `llm/src/main/cpp` for the host, then set `VOI2TX_HOST_LLAMA_LIB` (the built `libvoi2tx_llama.so`) and `VOI2TX_LLM_MODEL` (a catalog GGUF file such as `Qwen3-0.6B-Q8_0.gguf`).
 
 ## Releases
 

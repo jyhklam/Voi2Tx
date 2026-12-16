@@ -12,6 +12,8 @@ import androidx.room.RoomDatabase
  * 2 - adds location and job; nothing existing changes (v0.2.0)
  * 3 - adds topics, entries, links, decisions, revisions and activity (v0.3.0)
  * 4 - adds tasks, reminders and recurrence (v0.4.0)
+ * 5 - adds model inventory and transcripts (v0.5.0)
+ * 6 - adds AI proposals (v0.6.0)
  */
 @Database(
     entities = [
@@ -19,11 +21,11 @@ import androidx.room.RoomDatabase
         TopicEntity::class, TopicRelationEntity::class, TopicAliasEntity::class, EntryEntity::class, EntryTopicEntity::class,
         DecisionEntity::class, RevisionEntity::class, ActivityEntity::class,
         RecurrenceEntity::class, TaskEntity::class, ReminderEntity::class,
-        ModelInventoryEntity::class, TranscriptEntity::class,
+        ModelInventoryEntity::class, TranscriptEntity::class, AiProposalEntity::class,
     ],
     version = Voi2TxDatabase.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
 )
 abstract class Voi2TxDatabase : RoomDatabase() {
     abstract fun captureDao(): CaptureDao
@@ -31,10 +33,11 @@ abstract class Voi2TxDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
     abstract fun modelDao(): ModelDao
     abstract fun processingDao(): ProcessingDao
+    abstract fun aiDao(): AiDao
 
     companion object {
         const val FILE_NAME = "voi2tx.db"
-        const val VERSION = 5
+        const val VERSION = 6
 
         fun open(context: Context): Voi2TxDatabase =
             Room.databaseBuilder(context, Voi2TxDatabase::class.java, FILE_NAME)

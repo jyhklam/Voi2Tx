@@ -15,3 +15,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "Voi2Tx"
 include(":app")
+// On-device language model runtime (llama.cpp). Separate from :app because whisper.cpp and llama.cpp
+// each bundle their own ggml, which cannot share one CMake build.
+include(":llm")

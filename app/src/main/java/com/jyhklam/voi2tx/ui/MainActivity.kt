@@ -149,6 +149,10 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
     val tasks by vm.tasks.collectAsStateWithLifecycle()
     val standalone by vm.standaloneReminders.collectAsStateWithLifecycle()
     val activeStt by remember { container.models.observeActiveStt() }.collectAsStateWithLifecycle(null)
+    val activeLlm by remember { container.models.observeActive(com.jyhklam.voi2tx.models.ModelTask.LLM) }.collectAsStateWithLifecycle(null)
+    val aiMode by container.preferences.aiMode.collectAsStateWithLifecycle()
+    val aiProvider by container.preferences.provider.collectAsStateWithLifecycle()
+    val proposals by remember { container.extraction.observePending() }.collectAsStateWithLifecycle(emptyList())
     // Screens opened on top of the tabs: "topic:<id>", "entry:<id>", "inbox", "history", "settings".
     val routes = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) { mutableStateListOf<String>() }
     fun open(route: String) { routes.add(route) }
@@ -158,7 +162,7 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
     var pendingRecordContext by rememberSaveable(stateSaver = CaptureContextSaver) { mutableStateOf(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val ops = remember { KnowledgeOps(container.knowledge, container.tasks, container.transcription, scope, snackbar, context) }
+    val ops = remember { KnowledgeOps(container.knowledge, container.tasks, container.transcription, container.extraction, scope, snackbar, context) }
 
     val micDenied = stringResource(R.string.mic_permission_needed)
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -298,6 +302,13 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                             queue = queue,
                             activeSttModel = activeStt?.displayName,
                             onOpenModels = { open("models") },
+                            aiSummary = when (aiMode) {
+                                com.jyhklam.voi2tx.data.AiMode.OFF -> stringResource(R.string.settings_ai_off)
+                                com.jyhklam.voi2tx.data.AiMode.LOCAL -> activeLlm?.let { stringResource(R.string.settings_ai_local, it.displayName) }
+                                    ?: stringResource(R.string.settings_ai_local_none)
+                                com.jyhklam.voi2tx.data.AiMode.PROVIDER -> stringResource(R.string.settings_ai_provider, aiProvider?.model.orEmpty())
+                            },
+                            onOpenAi = { open("ai") },
                             onBack = ::back,
                             modifier = m,
                         )
@@ -308,7 +319,16 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                             onBack = ::back,
                             modifier = m,
                         )
-                        route == "inbox" -> InboxScreen(unfiled = unfiled, allTopics = topics, onBack = ::back, modifier = m)
+                        route == "ai" -> com.jyhklam.voi2tx.ui.ai.AiSettingsScreen(
+                            models = container.models,
+                            preferences = container.preferences,
+                            secrets = container.secrets,
+                            scheduler = container.workScheduler,
+                            onRetryFailed = { container.extraction.retryFailed() },
+                            onBack = ::back,
+                            modifier = m,
+                        )
+                        route == "inbox" -> InboxScreen(unfiled = unfiled, allTopics = topics, proposals = proposals, onBack = ::back, modifier = m)
                         route == "history" -> HistoryScreen(onBack = ::back, modifier = m)
                         route?.startsWith("topic:") == true -> key(route) {
                             TopicDetailScreen(

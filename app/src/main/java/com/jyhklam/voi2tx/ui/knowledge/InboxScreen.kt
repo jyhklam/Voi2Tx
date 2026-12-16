@@ -41,6 +41,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jyhklam.voi2tx.R
+import com.jyhklam.voi2tx.ai.PendingProposal
+import com.jyhklam.voi2tx.ai.ProposedEntry
+import com.jyhklam.voi2tx.data.label
 import com.jyhklam.voi2tx.domain.Capture
 import com.jyhklam.voi2tx.domain.CaptureKind
 import com.jyhklam.voi2tx.domain.EntryType
@@ -48,17 +51,23 @@ import com.jyhklam.voi2tx.domain.Topic
 import com.jyhklam.voi2tx.ui.common.formatCapturedAt
 import com.jyhklam.voi2tx.ui.common.formatDuration
 
-/** Captures not yet in any topic. Until AI sorting exists, filing is by hand (UI/UX §2, Inbox). */
+/**
+ * Captures not yet in any topic (UI/UX §2, Inbox). When the AI was unsure, its suggestion is shown
+ * here to accept, change or dismiss; otherwise captures are filed by hand.
+ */
 @Composable
 fun InboxScreen(
     unfiled: List<Capture>,
     allTopics: List<Topic>,
+    proposals: List<PendingProposal>,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
     val ops = LocalKnowledgeOps.current
     var filing by rememberSaveable { mutableStateOf<String?>(null) }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    val byCapture = proposals.associateBy { it.captureId }
 
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -84,7 +93,16 @@ fun InboxScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    OutlinedButton(onClick = { filing = capture.id }) { Text(stringResource(R.string.file)) }
+                    if (byCapture[capture.id] == null) OutlinedButton(onClick = { filing = capture.id }) { Text(stringResource(R.string.file)) }
+                }
+                byCapture[capture.id]?.let { p ->
+                    Suggestion(
+                        proposal = p,
+                        allTopics = allTopics,
+                        onAccept = { ops.run(ops.msg(R.string.filed)) { ops.extraction.accept(p.id) } },
+                        onEdit = { editing = p.id },
+                        onDismiss = { ops.run { ops.extraction.dismiss(p.id) } },
+                    )
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
             }
@@ -109,6 +127,78 @@ fun InboxScreen(
             onDismiss = { filing = null },
         )
     }
+    val edited = proposals.firstOrNull { it.id == editing }
+    val editedCapture = edited?.let { p -> unfiled.firstOrNull { it.id == p.captureId } }
+    if (edited != null && editedCapture != null) {
+        val first = edited.extraction.entries.first()
+        FileCaptureSheet(
+            capture = editedCapture,
+            allTopics = allTopics,
+            initialType = first.type,
+            initialTopics = first.topicIds,
+            initialTitle = first.title,
+            initialBody = first.content,
+            onFile = { type, topicIds, title, body ->
+                editing = null
+                // The person's version replaces the first suggested entry; any others stay as suggested.
+                val change = first.copy(type = type, topicIds = topicIds, title = title, content = body, newTopic = null, needsReview = false)
+                val all = listOf(change) + edited.extraction.entries.drop(1)
+                ops.run(ops.msg(R.string.filed)) { ops.extraction.accept(edited.id, edited.extraction.copy(entries = all)) }
+            },
+            onDismiss = { editing = null },
+        )
+    }
+}
+
+/** The AI's suggestion for one capture, with why it was not applied on its own. */
+@Composable
+private fun Suggestion(
+    proposal: PendingProposal,
+    allTopics: List<Topic>,
+    onAccept: () -> Unit,
+    onEdit: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.ai_suggestion), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            proposal.extraction.entries.forEach { e -> Text(describe(e, allTopics), style = MaterialTheme.typography.bodyMedium) }
+            proposal.extraction.questions.forEach { q -> Text("? $q", style = MaterialTheme.typography.bodySmall) }
+            Text(stringResource(reasonText(proposal.reason)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onAccept) { Text(stringResource(R.string.ai_accept)) }
+                OutlinedButton(onClick = onEdit) { Text(stringResource(R.string.edit)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.ai_dismiss)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun describe(e: ProposedEntry, allTopics: List<Topic>): String {
+    val topics = e.topicIds.mapNotNull { id -> allTopics.firstOrNull { it.id == id }?.title } +
+        listOfNotNull(e.newTopic?.let { stringResource(R.string.ai_new_topic, it) })
+    val due = e.due?.let { d -> listOfNotNull(d.date.toString(), d.time?.toString()).joinToString(" ") }
+    return listOfNotNull(
+        e.type.label().replaceFirstChar { it.uppercase() },
+        e.title.ifBlank { e.content.take(60) },
+        topics.takeIf { it.isNotEmpty() }?.joinToString(", "),
+        due,
+        if (e.remind && e.due?.time != null) stringResource(R.string.ai_with_reminder) else null,
+    ).joinToString(" · ")
+}
+
+private fun reasonText(reason: String?): Int = when (reason) {
+    "NEW_TOPIC" -> R.string.ai_reason_new_topic
+    "UNCERTAIN_TOPIC" -> R.string.ai_reason_uncertain
+    "NO_TOPIC" -> R.string.ai_reason_no_topic
+    "QUESTIONS" -> R.string.ai_reason_questions
+    "PAST_DATE" -> R.string.ai_reason_past_date
+    else -> R.string.ai_reason_review
 }
 
 @Composable
@@ -123,15 +213,19 @@ fun captureHeadline(capture: Capture): String = when (capture.kind) {
 private fun FileCaptureSheet(
     capture: Capture,
     allTopics: List<Topic>,
+    initialType: EntryType = EntryType.NOTE,
+    initialTopics: List<String> = emptyList(),
+    initialTitle: String = "",
+    initialBody: String? = null,
     onFile: (EntryType, List<String>, String, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val ops = LocalKnowledgeOps.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var type by rememberSaveable { mutableStateOf(EntryType.NOTE) }
-    var chosen by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var title by rememberSaveable { mutableStateOf("") }
-    var body by rememberSaveable { mutableStateOf(capture.text.orEmpty()) }
+    var type by rememberSaveable { mutableStateOf(initialType) }
+    var chosen by rememberSaveable { mutableStateOf(initialTopics) }
+    var title by rememberSaveable { mutableStateOf(initialTitle) }
+    var body by rememberSaveable { mutableStateOf(initialBody ?: capture.text.orEmpty()) }
     var picking by rememberSaveable { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
@@ -160,7 +254,7 @@ private fun FileCaptureSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (capture.kind == CaptureKind.TEXT) {
+            if (capture.kind == CaptureKind.TEXT || initialBody != null) {
                 OutlinedTextField(value = body, onValueChange = { body = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

@@ -1,6 +1,7 @@
 package com.jyhklam.voi2tx.models
 
 import androidx.room.withTransaction
+import com.jyhklam.voi2tx.ai.LlmEngine
 import com.jyhklam.voi2tx.data.StorageRoot
 import com.jyhklam.voi2tx.data.StorageRoots
 import com.jyhklam.voi2tx.data.db.ModelInventoryEntity
@@ -36,7 +37,7 @@ data class ModelItem(
 interface ModelWorkScheduler {
     fun download(modelId: String, version: String, wifiOnly: Boolean)
     fun cancelDownload(modelId: String, version: String)
-    /** Runs queued speech-to-text, after [delayMillis] if given. */
+    /** Runs queued speech-to-text and AI sorting, after [delayMillis] if given. */
     fun processQueue(delayMillis: Long = 0)
 }
 
@@ -68,13 +69,24 @@ class ModelRepository(
     /** Bytes the app can still write where [File] lives (StorageManager allocatable bytes in the app). */
     private val freeBytes: (File) -> Long,
     private val catalog: List<CatalogModel> = ModelCatalog.all,
+    /** Local language-model runtime; null where the app has none (some tests). */
+    private val llm: LlmEngine? = null,
 ) {
+    /** Why models of [task] cannot run on this phone, or null if they can. */
+    fun problemFor(task: ModelTask): EngineProblem? = when (task) {
+        ModelTask.STT -> engine.problem()
+        ModelTask.LLM -> llm?.problem() ?: if (llm == null) EngineProblem.LIBRARY_MISSING else null
+        ModelTask.EMBEDDING -> EngineProblem.LIBRARY_MISSING
+    }
+
+    private fun unsupported(task: ModelTask) =
+        ModelIncompatibleException(problemFor(task), if (task == ModelTask.STT) "Speech-to-text is not supported on this phone" else "Local AI is not supported on this phone")
+
     private fun find(modelId: String, version: String) = catalog.firstOrNull { it.modelId == modelId && it.packageVersion == version }
 
     private val dao = db.modelDao()
 
     fun observeModels(): Flow<List<ModelItem>> = dao.observeAll().map { rows ->
-        val incompatible = engine.problem() != null
         val byKey = rows.associateBy { it.modelId to it.version }
         val catalog = catalog.map { c ->
             val row = byKey[c.modelId to c.packageVersion]
@@ -83,7 +95,7 @@ class ModelRepository(
             } else {
                 ModelItem(
                     c.modelId, c.packageVersion, c.displayName, c.task,
-                    if (incompatible) ModelStatus.INCOMPATIBLE else ModelStatus.AVAILABLE,
+                    if (problemFor(c.task) != null) ModelStatus.INCOMPATIBLE else ModelStatus.AVAILABLE,
                     c.file.bytes, 0, false, ModelOrigin.TRUSTED, true, null, c,
                 )
             }
@@ -96,6 +108,10 @@ class ModelRepository(
 
     suspend fun activeStt(): ModelInventoryEntity? = dao.active(ModelTask.STT.name)
 
+    fun observeActive(task: ModelTask): Flow<ModelInventoryEntity?> = dao.observeActive(task.name)
+
+    suspend fun active(task: ModelTask): ModelInventoryEntity? = dao.active(task.name)
+
     fun file(row: ModelInventoryEntity): File = storage.resolve(StorageRoot.valueOf(row.root), row.path)
 
     // ---------- Download ----------
@@ -103,7 +119,7 @@ class ModelRepository(
     /** Queues a catalog model for download after checking compatibility and free space. */
     suspend fun requestDownload(modelId: String, version: String, wifiOnly: Boolean) {
         val c = find(modelId, version) ?: error("Unknown model")
-        engine.problem()?.let { throw ModelIncompatibleException(it, "Speech-to-text is not supported on this phone") }
+        if (problemFor(c.task) != null) throw unsupported(c.task)
         val existing = dao.get(modelId, version)
         if (existing != null && existing.status in setOf(ModelStatus.READY.name, ModelStatus.ACTIVE.name)) return
         val part = storage.resolve(StorageRoot.DOWNLOADS, stagingPath(c))
@@ -177,7 +193,7 @@ class ModelRepository(
                 downloadedBytes = c.file.bytes, verifiedAt = now, error = null, updatedAt = now,
             ),
         )
-        if (activeStt() == null) runCatching { activate(modelId, version) }
+        if (dao.active(c.task.name) == null) runCatching { activate(modelId, version) }
         DownloadOutcome.Done
     }
 
@@ -188,18 +204,26 @@ class ModelRepository(
     // ---------- Activate, roll back, remove ----------
 
     /**
-     * Makes a verified model the active one, after a one-second test transcription. If the test
-     * fails, the previously active model stays active.
+     * Makes a verified model the active one for its task, after a short test run (one second of
+     * silence for speech-to-text, a two-token answer for a language model). If the test fails,
+     * the previously active model stays active.
      */
     suspend fun activate(modelId: String, version: String) {
         val row = dao.get(modelId, version) ?: error("Model not installed")
         if (row.active) return
         check(row.status == ModelStatus.READY.name) { "Model is not ready" }
         if (row.origin == ModelOrigin.IMPORTED.name && !row.acknowledged) throw UnverifiedModelException()
-        engine.problem()?.let { throw ModelIncompatibleException(it, "Speech-to-text is not supported on this phone") }
+        val task = ModelTask.valueOf(row.task)
+        if (problemFor(task) != null) throw unsupported(task)
         try {
             withContext(Dispatchers.Default) {
-                engine.load(file(row)).use { it.transcribe(FloatArray(STT_SAMPLE_RATE), "en", null) }
+                when (task) {
+                    ModelTask.LLM -> llm!!.load(file(row), SMOKE_CONTEXT).use {
+                        val out = it.generate(SMOKE_PROMPT, SMOKE_GRAMMAR, 4)
+                        check(out == "ok") { "Unexpected test output" }
+                    }
+                    else -> engine.load(file(row)).use { it.transcribe(FloatArray(STT_SAMPLE_RATE), "en", null) }
+                }
             }
         } catch (e: Exception) {
             dao.upsert(row.copy(error = ERROR_SMOKE, updatedAt = clock()))
@@ -235,7 +259,7 @@ class ModelRepository(
      * cannot be used until the user accepts that. Only whisper.cpp ggml files are accepted.
      */
     suspend fun importModel(input: InputStream, displayName: String): ModelItem = withContext(Dispatchers.IO) {
-        engine.problem()?.let { throw ModelIncompatibleException(it, "Speech-to-text is not supported on this phone") }
+        if (problemFor(ModelTask.STT) != null) throw unsupported(ModelTask.STT)
         val staging = storage.resolve(StorageRoot.DOWNLOADS, "staging/import-${clock()}.part")
         staging.parentFile?.mkdirs()
         val md = MessageDigest.getInstance("SHA-256")
@@ -328,7 +352,7 @@ class ModelRepository(
 
     private fun ModelInventoryEntity.toItem(c: CatalogModel?) = ModelItem(
         modelId, version, displayName, ModelTask.valueOf(task),
-        if (engine.problem() != null && status != ModelStatus.ACTIVE.name) ModelStatus.INCOMPATIBLE else ModelStatus.valueOf(status),
+        if (problemFor(ModelTask.valueOf(task)) != null && status != ModelStatus.ACTIVE.name) ModelStatus.INCOMPATIBLE else ModelStatus.valueOf(status),
         bytes, downloadedBytes, active, ModelOrigin.valueOf(origin), acknowledged, error, c,
     )
 
@@ -346,6 +370,9 @@ class ModelRepository(
         private const val MIN_IMPORT_BYTES = 1024L * 1024
         /** whisper.cpp model files start with the uint32 0x67676d6c ("ggml"), stored little-endian. */
         private val GGML_MAGIC = byteArrayOf(0x6c, 0x6d, 0x67, 0x67)
+        internal const val SMOKE_CONTEXT = 256
+        internal const val SMOKE_PROMPT = "<|im_start|>user\nSay ok.<|im_end|>\n<|im_start|>assistant\n"
+        internal const val SMOKE_GRAMMAR = "root ::= \"ok\""
 
         fun stagingPath(c: CatalogModel) = "staging/${c.modelId}-${c.packageVersion}.part"
         fun installPath(task: ModelTask, modelId: String, version: String, file: String) =

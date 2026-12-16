@@ -1,6 +1,6 @@
 package com.jyhklam.voi2tx.models
 
-/** What a model is for. Only speech-to-text exists in this build; AI and embeddings come later. */
+/** What a model is for. Embeddings come with search (phase 7). */
 enum class ModelTask { STT, LLM, EMBEDDING }
 
 /** Install lifecycle (AI spec §2). */
@@ -24,7 +24,7 @@ data class CatalogModel(
     val licenseUrl: String,
     val requiredRuntimeId: String,
     val abis: List<String>,
-    /** Rough peak memory while transcribing, for the low-memory warning. Not a measured value. */
+    /** Rough peak memory while running, for the low-memory warning. Not a measured value. */
     val estimatedMemoryMb: Int,
     val languages: String,
     val displayName: String,
@@ -32,9 +32,9 @@ data class CatalogModel(
 )
 
 /**
- * The trusted model catalog, compiled into the app. Hashes and sizes were read from the
- * Hugging Face repository ggerganov/whisper.cpp at the pinned revision below, and each download
- * is checked against them, never against a checksum served alongside the file.
+ * The trusted model catalog, compiled into the app. Hashes and sizes were read from each Hugging
+ * Face repository at the pinned revision, and each download is checked against them, never
+ * against a checksum served alongside the file.
  */
 object ModelCatalog {
     const val WHISPER_RUNTIME = "whisper.cpp"
@@ -71,6 +71,38 @@ object ModelCatalog {
         recommended = recommended,
     )
 
+    const val LLAMA_RUNTIME = "llama.cpp"
+
+    private fun qwen(
+        id: String,
+        name: String,
+        repo: String,
+        revision: String,
+        file: String,
+        quantisation: String,
+        bytes: Long,
+        sha256: String,
+        memoryMb: Int,
+        recommended: Boolean = false,
+    ) = CatalogModel(
+        modelId = id,
+        packageVersion = "1",
+        task = ModelTask.LLM,
+        family = "qwen3",
+        format = "gguf",
+        quantisation = quantisation,
+        sourceRevision = revision,
+        file = ModelFile(file, bytes, sha256, "https://huggingface.co/$repo/resolve/$revision/$file"),
+        licenseId = "Apache-2.0",
+        licenseUrl = "https://huggingface.co/$repo",
+        requiredRuntimeId = LLAMA_RUNTIME,
+        abis = listOf("arm64-v8a"),
+        estimatedMemoryMb = memoryMb,
+        languages = "Multilingual (over 100 languages, including English, Chinese and Malay)",
+        displayName = name,
+        recommended = recommended,
+    )
+
     val all: List<CatalogModel> = listOf(
         whisper(
             "whisper-tiny-q5_1", "Whisper Tiny", "ggml-tiny-q5_1.bin", 32_152_673,
@@ -83,6 +115,21 @@ object ModelCatalog {
         whisper(
             "whisper-small-q5_1", "Whisper Small", "ggml-small-q5_1.bin", 190_085_487,
             "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb", memoryMb = 600,
+        ),
+        qwen(
+            "qwen3-0.6b-q8_0", "Qwen3 0.6B (Lite)", "Qwen/Qwen3-0.6B-GGUF", "23749fefcc72300e3a2ad315e1317431b06b590a",
+            "Qwen3-0.6B-Q8_0.gguf", "Q8_0", 639_446_688,
+            "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031", memoryMb = 1_000,
+        ),
+        qwen(
+            "qwen3-1.7b-q4_k_m", "Qwen3 1.7B (Balanced)", "unsloth/Qwen3-1.7B-GGUF", "d7f544eead698dbd1f15126ef60b45a1e1933222",
+            "Qwen3-1.7B-Q4_K_M.gguf", "Q4_K_M", 1_107_409_472,
+            "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897", memoryMb = 1_700, recommended = true,
+        ),
+        qwen(
+            "qwen3-4b-q4_k_m", "Qwen3 4B (Advanced)", "Qwen/Qwen3-4B-GGUF", "bc640142c66e1fdd12af0bd68f40445458f3869b",
+            "Qwen3-4B-Q4_K_M.gguf", "Q4_K_M", 2_497_280_256,
+            "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5", memoryMb = 3_400,
         ),
     )
 
