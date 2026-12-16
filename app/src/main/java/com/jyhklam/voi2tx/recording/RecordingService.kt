@@ -46,7 +46,9 @@ class RecordingService : Service() {
             ACTION_START -> {
                 // Must be called promptly after startForegroundService().
                 goForeground(paused = false)
-                scope.launch { lock.withLock { start() } }
+                val topicId = intent.getStringExtra(EXTRA_TOPIC_ID)
+                val entryId = intent.getStringExtra(EXTRA_ENTRY_ID)
+                scope.launch { lock.withLock { start(topicId, entryId) } }
             }
             ACTION_PAUSE -> scope.launch { lock.withLock { pause() } }
             ACTION_RESUME -> scope.launch { lock.withLock { resume() } }
@@ -56,10 +58,11 @@ class RecordingService : Service() {
         return START_NOT_STICKY
     }
 
-    private suspend fun start() {
+    private suspend fun start(topicId: String?, entryId: String?) {
         if (RecordingController.state.value is RecordingState.Active) return
         try {
-            val (id, file) = repository.beginVoiceCapture()
+            // The topic or entry the user recorded from is stored before any audio (UI/UX §4).
+            val (id, file) = repository.beginVoiceCapture(topicId, entryId)
             file.parentFile?.mkdirs()
             val mr = newRecorder().apply {
                 setAudioSource(MediaRecorder.AudioSource.MIC)
@@ -196,8 +199,17 @@ class RecordingService : Service() {
         const val ACTION_STOP = "com.jyhklam.voi2tx.action.STOP"
         const val ACTION_DISCARD = "com.jyhklam.voi2tx.action.DISCARD"
 
-        fun start(context: Context) =
-            ContextCompat.startForegroundService(context, Intent(context, RecordingService::class.java).setAction(ACTION_START))
+        const val EXTRA_TOPIC_ID = "topicId"
+        const val EXTRA_ENTRY_ID = "entryId"
+
+        /** Starts recording, optionally inside a topic or appended to an entry. */
+        fun start(context: Context, topicId: String? = null, entryId: String? = null) =
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, RecordingService::class.java).setAction(ACTION_START)
+                    .putExtra(EXTRA_TOPIC_ID, topicId)
+                    .putExtra(EXTRA_ENTRY_ID, entryId),
+            )
 
         fun send(context: Context, action: String) {
             context.startService(Intent(context, RecordingService::class.java).setAction(action))

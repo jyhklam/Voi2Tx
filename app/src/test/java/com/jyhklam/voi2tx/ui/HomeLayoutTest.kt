@@ -38,7 +38,7 @@ class HomeLayoutTest {
     private fun layoutIsCentred(name: String) {
         compose.setContent {
             Voi2TxTheme {
-                HomeScreen(sample, null, {}, {}, {}, {}, {}, { File(it) })
+                HomeScreen(sample, null, {}, {}, {}, {}, {}, { File(it) }, inboxCount = 2, onOpenInbox = {})
             }
         }
         val root = compose.onRoot().getBoundsInRoot()

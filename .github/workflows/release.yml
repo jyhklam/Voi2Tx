@@ -101,7 +101,11 @@ jobs:
             if "$d/apksigner" verify --print-certs "$APK" > certs.txt 2> apksigner-err.txt; then VERIFIED=true; break; fi
           done
           if [ "$VERIFIED" != "true" ]; then cat apksigner-err.txt; echo "::error::APK signature did not verify"; exit 1; fi
-          grep -E 'Signer #1 certificate (DN|SHA-256 digest)' certs.txt | tee dist/signing.txt
+          echo "Verified with $d"; cat certs.txt
+          # Label formats differ between apksigner versions ("Signer #1 ..." or "Signer (minSdkVersion=...) ...").
+          grep -E 'certificate (DN|SHA-256 digest):' certs.txt > dist/signing.txt || true
+          if [ ! -s dist/signing.txt ]; then echo "::error::Could not read the signing certificate"; exit 1; fi
+          cat dist/signing.txt
           (cd dist && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - name: Write release notes

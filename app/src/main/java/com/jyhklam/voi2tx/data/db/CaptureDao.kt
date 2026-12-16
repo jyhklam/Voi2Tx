@@ -56,6 +56,19 @@ interface CaptureDao {
     )
     fun observeRecent(limit: Int): Flow<List<CaptureWithAudio>>
 
+    @Query(
+        """
+        SELECT c.id, c.kind, c.state, c.capturedAt, c.zone, c.sourceText, c.durationMillis, c.interrupted,
+               (SELECT a.path FROM media_asset a WHERE a.captureId = c.id AND a.kind = 'AUDIO' AND a.removedAt IS NULL LIMIT 1) AS audioPath,
+               (SELECT group_concat(p.path, '|') FROM media_asset p WHERE p.captureId = c.id AND p.kind = 'PHOTO' AND p.removedAt IS NULL) AS photoPaths,
+               l.label AS placeLabel, l.latitude AS placeLatitude, l.longitude AS placeLongitude
+        FROM capture c
+        LEFT JOIN location l ON l.id = (SELECT l2.id FROM location l2 WHERE l2.captureId = c.id ORDER BY l2.timestamp DESC LIMIT 1)
+        WHERE c.id = :id
+        """,
+    )
+    fun observeCapture(id: String): Flow<CaptureWithAudio?>
+
     @Query("SELECT * FROM capture WHERE state = 'RECORDING' AND deletedAt IS NULL")
     suspend fun findRecording(): List<CaptureEntity>
 

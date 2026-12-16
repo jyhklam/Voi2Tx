@@ -24,6 +24,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,6 +81,8 @@ fun HomeScreen(
     onPlay: (Capture) -> Unit,
     onOpenSettings: () -> Unit,
     photoFile: (String) -> File,
+    inboxCount: Int,
+    onOpenInbox: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -100,6 +104,14 @@ fun HomeScreen(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
+                // Inbox badge only when there is something to sort (UI/UX §2).
+                if (inboxCount > 0) {
+                    BadgedBox(badge = { Badge { Text(inboxCount.toString()) } }) {
+                        IconButton(onClick = onOpenInbox) {
+                            Icon(painterResource(R.drawable.ic_inbox), contentDescription = stringResource(R.string.open_inbox))
+                        }
+                    }
+                }
                 IconButton(onClick = onOpenSettings) {
                     Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings))
                 }

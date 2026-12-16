@@ -8,6 +8,7 @@ import com.jyhklam.voi2tx.data.db.MediaAssetEntity
 import com.jyhklam.voi2tx.domain.Capture
 import com.jyhklam.voi2tx.domain.CaptureKind
 import com.jyhklam.voi2tx.domain.CaptureState
+import com.jyhklam.voi2tx.domain.EntryType
 import com.jyhklam.voi2tx.domain.JobKind
 import com.jyhklam.voi2tx.domain.JobState
 import com.jyhklam.voi2tx.domain.LocationProvenance
@@ -34,10 +35,15 @@ class CaptureRepository(
     private val storage: StorageRoots,
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> String = { ZoneId.systemDefault().id },
+    /** Called after a capture is saved; files captures made inside a topic or entry. */
+    private val onSaved: suspend (captureId: String, fileAs: EntryType?) -> Unit = { _, _ -> },
 ) {
 
-    fun observeRecent(limit: Int = 50): Flow<List<Capture>> = dao.observeRecent(limit).map { rows ->
-        rows.map { row ->
+    fun observeRecent(limit: Int = 50): Flow<List<Capture>> = dao.observeRecent(limit).map { rows -> rows.map { it.toCapture() } }
+
+    fun observeCapture(id: String): Flow<Capture?> = dao.observeCapture(id).map { it?.toCapture() }
+
+    private fun com.jyhklam.voi2tx.data.db.CaptureWithAudio.toCapture() = this.let { row ->
             Capture(
                 id = row.id,
                 kind = CaptureKind.valueOf(row.kind),
@@ -56,7 +62,6 @@ class CaptureRepository(
                 },
             )
         }
-    }
 
     /** Waiting/running/failed job counts, keyed by kind then state. */
     fun observeQueue(): Flow<Map<JobKind, Map<JobState, Int>>> = dao.observeJobCounts().map { rows ->
@@ -65,27 +70,33 @@ class CaptureRepository(
     }
 
     /** Saves typed text immediately and queues it for AI sorting. Never waits for AI (PRD §3). */
-    suspend fun saveText(text: String, topicId: String? = null): String {
+    suspend fun saveText(text: String, topicId: String? = null, entryId: String? = null, fileAs: EntryType? = null): String {
         val now = clock()
         val id = UUID.randomUUID().toString()
         dao.insertCaptureWithJob(
-            newCapture(id, CaptureKind.TEXT, CaptureState.SAVED, now, text, topicId),
+            newCapture(id, CaptureKind.TEXT, CaptureState.SAVED, now, text, topicId, entryId),
             newJob(id, JobKind.EXTRACT, now),
         )
+        afterSave(id, fileAs)
         return id
+    }
+
+    /** Filing into a topic must never undo a save that already happened, so failures are swallowed here. */
+    private suspend fun afterSave(id: String, fileAs: EntryType? = null) {
+        runCatching { onSaved(id, fileAs) }
     }
 
     /**
      * Records the capture and its audio file reference *before* any audio is written, so a crash
      * mid-recording still leaves a row that can be recovered on the next start.
      */
-    suspend fun beginVoiceCapture(topicId: String? = null): Pair<String, File> {
+    suspend fun beginVoiceCapture(topicId: String? = null, entryId: String? = null): Pair<String, File> {
         val now = clock()
         val id = UUID.randomUUID().toString()
         val relativePath = "pending/$id.aac"
         val file = storage.resolve(StorageRoot.RECORDINGS, relativePath)
         val asset = newAsset(id, "AUDIO", StorageRoot.RECORDINGS, relativePath, "audio/aac", status = "RECORDING")
-        dao.insertCaptureWithAsset(newCapture(id, CaptureKind.VOICE, CaptureState.RECORDING, now, null, topicId), asset)
+        dao.insertCaptureWithAsset(newCapture(id, CaptureKind.VOICE, CaptureState.RECORDING, now, null, topicId, entryId), asset)
         return id to file
     }
 
@@ -93,6 +104,7 @@ class CaptureRepository(
     suspend fun finishVoiceCapture(id: String, durationMillis: Long, interrupted: Boolean = false) {
         val bytes = audioFile(id)?.length() ?: 0L
         dao.finishVoice(id, bytes, durationMillis, interrupted, newJob(id, JobKind.TRANSCRIBE, clock()))
+        afterSave(id)
     }
 
     /** Explicit, confirmed discard of a recording in progress: deletes its audio file. */
@@ -226,7 +238,15 @@ class CaptureRepository(
 
     fun resolveRecording(relativePath: String): File = storage.resolve(StorageRoot.RECORDINGS, relativePath)
 
-    private fun newCapture(id: String, kind: CaptureKind, state: CaptureState, now: Long, text: String?, topicId: String?) = CaptureEntity(
+    private fun newCapture(
+        id: String,
+        kind: CaptureKind,
+        state: CaptureState,
+        now: Long,
+        text: String?,
+        topicId: String?,
+        entryId: String? = null,
+    ) = CaptureEntity(
         id = id,
         kind = kind.name,
         state = state.name,
@@ -234,7 +254,7 @@ class CaptureRepository(
         zone = zone(),
         locale = Locale.getDefault().toLanguageTag(),
         selectedTopicId = topicId,
-        selectedEntryId = null,
+        selectedEntryId = entryId,
         sourceText = text,
         durationMillis = null,
         interrupted = false,

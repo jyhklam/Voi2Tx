@@ -20,6 +20,23 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.toMutableStateList
+import com.jyhklam.voi2tx.ui.knowledge.CaptureContext
+import com.jyhklam.voi2tx.ui.knowledge.EntryComposerSheet
+import com.jyhklam.voi2tx.ui.knowledge.EntryDetailScreen
+import com.jyhklam.voi2tx.ui.knowledge.HistoryScreen
+import com.jyhklam.voi2tx.ui.knowledge.InboxScreen
+import com.jyhklam.voi2tx.ui.knowledge.KnowledgeOps
+import com.jyhklam.voi2tx.ui.knowledge.LocalKnowledgeOps
+import com.jyhklam.voi2tx.ui.knowledge.TopicDetailScreen
+import com.jyhklam.voi2tx.ui.knowledge.TopicsScreen
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +84,11 @@ private enum class Tab(@DrawableRes val icon: Int, val label: Int) {
 /** Photo target: attach to a capture, or (empty id) make a photo-only capture. */
 private const val NEW_PHOTO_CAPTURE = ""
 
+private val CaptureContextSaver = listSaver<CaptureContext?, String>(
+    save = { c -> if (c == null) emptyList() else listOf(c.topicId.orEmpty(), c.entryId.orEmpty(), c.label.orEmpty()) },
+    restore = { l -> if (l.size == 3) CaptureContext(l[0].ifEmpty { null }, l[1].ifEmpty { null }, l[2].ifEmpty { null }) else null },
+)
+
 private val PreparedPhotoSaver = listSaver<PreparedPhoto?, String>(
     save = { p -> if (p == null) emptyList() else listOf(p.captureId, p.assetId, p.relativePath, p.ownCapture.toString()) },
     restore = { l -> if (l.size == 4) PreparedPhoto(l[0], l[1], l[2], l[3].toBoolean()) else null },
@@ -83,7 +105,7 @@ class MainActivity : ComponentActivity() {
         val container = (application as Voi2TxApp).container
         setContent {
             Voi2TxTheme {
-                val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.captures))
+                val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.captures, container.knowledge))
                 val action by launchAction.collectAsStateWithLifecycle()
                 App(vm, container, action, consumeAction = { launchAction.value = null })
             }
@@ -105,20 +127,32 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
     val queue by vm.queue.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var typing by rememberSaveable { mutableStateOf(false) }
-    var showSettings by rememberSaveable { mutableStateOf(false) }
     var photoTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var placeTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingCamera by rememberSaveable(stateSaver = PreparedPhotoSaver) { mutableStateOf(null) }
+    val topics by vm.topics.collectAsStateWithLifecycle()
+    val unfiled by vm.unfiled.collectAsStateWithLifecycle()
+    // Screens opened on top of the tabs: "topic:<id>", "entry:<id>", "inbox", "history", "settings".
+    val routes = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) { mutableStateListOf<String>() }
+    fun open(route: String) { routes.add(route) }
+    fun back() { if (routes.isNotEmpty()) routes.removeAt(routes.lastIndex) }
+    // Where the next typed note or recording goes (null: no particular place).
+    var typingContext by rememberSaveable(stateSaver = CaptureContextSaver) { mutableStateOf(null) }
+    var pendingRecordContext by rememberSaveable(stateSaver = CaptureContextSaver) { mutableStateOf(null) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val ops = remember { KnowledgeOps(container.knowledge, scope, snackbar, context) }
 
     val micDenied = stringResource(R.string.mic_permission_needed)
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result[Manifest.permission.RECORD_AUDIO] == true) {
-            RecordingService.start(context)
+            RecordingService.start(context, pendingRecordContext?.topicId, pendingRecordContext?.entryId)
         } else {
             Toast.makeText(context, micDenied, Toast.LENGTH_LONG).show()
         }
     }
-    val startRecording = {
+    val startRecordingIn: (CaptureContext?) -> Unit = { captureContext ->
+        pendingRecordContext = captureContext
         val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val wanted = buildList {
             if (!hasMic) add(Manifest.permission.RECORD_AUDIO)
@@ -128,19 +162,25 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
-        if (hasMic && wanted.isEmpty()) RecordingService.start(context) else permissions.launch(wanted.toTypedArray())
+        if (hasMic && wanted.isEmpty()) {
+            RecordingService.start(context, captureContext?.topicId, captureContext?.entryId)
+        } else {
+            permissions.launch(wanted.toTypedArray())
+        }
     }
+    val startRecording = { startRecordingIn(null) }
 
     // Widget, Quick Settings tile and launcher shortcuts.
     LaunchedEffect(launchAction) {
         when (launchAction) {
             CaptureIntents.ACTION_RECORD -> if (RecordingController.state.value !is RecordingState.Active) {
                 RecordingController.acknowledge()
-                showSettings = false
+                routes.clear()
                 startRecording()
             }
             CaptureIntents.ACTION_TYPE -> {
-                showSettings = false
+                routes.clear()
+                typingContext = null
                 typing = true
             }
         }
@@ -203,46 +243,85 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                 Toast.makeText(context, state.message, Toast.LENGTH_LONG).show()
                 RecordingController.acknowledge()
             }
-            if (showSettings) {
-                Scaffold { padding ->
-                    SettingsScreen(
-                        storage = container.storage,
-                        queue = queue,
-                        onBack = { showSettings = false },
-                        modifier = Modifier.padding(padding),
-                    )
-                }
-            } else {
+            val route = routes.lastOrNull()
+            val openTopic: (String) -> Unit = { open("topic:$it") }
+            val openEntry: (String) -> Unit = { open("entry:$it") }
+            val typeIn: (CaptureContext) -> Unit = { typingContext = it; typing = true }
+            CompositionLocalProvider(LocalKnowledgeOps provides ops) {
                 Scaffold(
+                    snackbarHost = { SnackbarHost(snackbar) },
                     bottomBar = {
-                        NavigationBar {
-                            Tab.entries.forEach { t ->
-                                NavigationBarItem(
-                                    selected = tab == t,
-                                    onClick = { tab = t },
-                                    icon = { Icon(painterResource(t.icon), contentDescription = null, modifier = Modifier.size(22.dp)) },
-                                    label = { Text(stringResource(t.label)) },
-                                )
+                        if (route == null) {
+                            NavigationBar {
+                                Tab.entries.forEach { t ->
+                                    NavigationBarItem(
+                                        selected = tab == t,
+                                        onClick = { tab = t },
+                                        icon = { Icon(painterResource(t.icon), contentDescription = null, modifier = Modifier.size(22.dp)) },
+                                        label = { Text(stringResource(t.label)) },
+                                    )
+                                }
                             }
                         }
                     },
                 ) { padding ->
                     val m = Modifier.padding(padding)
-                    when (tab) {
-                        Tab.HOME -> HomeScreen(
-                            recent = recent,
-                            playingId = playingId,
-                            onRecord = startRecording,
-                            onType = { typing = true },
-                            onPhoto = { photoTarget = NEW_PHOTO_CAPTURE },
-                            onPlay = vm::togglePlay,
-                            onOpenSettings = { showSettings = true },
-                            photoFile = vm::photoFile,
-                            modifier = m,
-                        )
-                        Tab.TOPICS -> NotBuiltYet(stringResource(R.string.tab_topics), stringResource(R.string.topics_later), m)
-                        Tab.TASKS -> NotBuiltYet(stringResource(R.string.tab_tasks), stringResource(R.string.tasks_later), m)
-                        Tab.ASSISTANT -> NotBuiltYet(stringResource(R.string.tab_assistant), stringResource(R.string.assistant_later), m)
+                    when {
+                        route == "settings" -> SettingsScreen(storage = container.storage, queue = queue, onBack = ::back, modifier = m)
+                        route == "inbox" -> InboxScreen(unfiled = unfiled, allTopics = topics, onBack = ::back, modifier = m)
+                        route == "history" -> HistoryScreen(onBack = ::back, modifier = m)
+                        route?.startsWith("topic:") == true -> key(route) {
+                            TopicDetailScreen(
+                                topicId = route.removePrefix("topic:"),
+                                allTopics = topics,
+                                onBack = ::back,
+                                onOpenTopic = openTopic,
+                                onOpenEntry = openEntry,
+                                onRecord = startRecordingIn,
+                                onType = typeIn,
+                                modifier = m,
+                            )
+                        }
+                        route?.startsWith("entry:") == true -> key(route) {
+                            EntryDetailScreen(
+                                entryId = route.removePrefix("entry:"),
+                                allTopics = topics,
+                                captures = container.captures,
+                                playingId = playingId,
+                                onPlay = vm::togglePlay,
+                                onBack = ::back,
+                                onOpenTopic = openTopic,
+                                onOpenEntry = openEntry,
+                                onRecord = startRecordingIn,
+                                onType = typeIn,
+                                modifier = m,
+                            )
+                        }
+                        else -> when (tab) {
+                            Tab.HOME -> HomeScreen(
+                                recent = recent,
+                                playingId = playingId,
+                                onRecord = startRecording,
+                                onType = { typingContext = null; typing = true },
+                                onPhoto = { photoTarget = NEW_PHOTO_CAPTURE },
+                                onPlay = vm::togglePlay,
+                                onOpenSettings = { open("settings") },
+                                photoFile = vm::photoFile,
+                                inboxCount = unfiled.size,
+                                onOpenInbox = { open("inbox") },
+                                modifier = m,
+                            )
+                            Tab.TOPICS -> TopicsScreen(
+                                topics = topics,
+                                onOpenTopic = openTopic,
+                                onRecord = startRecordingIn,
+                                onType = typeIn,
+                                onOpenHistory = { open("history") },
+                                modifier = m,
+                            )
+                            Tab.TASKS -> NotBuiltYet(stringResource(R.string.tab_tasks), stringResource(R.string.tasks_later), m)
+                            Tab.ASSISTANT -> NotBuiltYet(stringResource(R.string.tab_assistant), stringResource(R.string.assistant_later), m)
+                        }
                     }
                 }
             }
@@ -250,10 +329,25 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
     }
 
     if (typing) {
-        TextCaptureSheet(
-            onSave = { vm.saveText(it); typing = false },
-            onDismiss = { typing = false },
-        )
+        val target = typingContext
+        if (target == null) {
+            TextCaptureSheet(
+                onSave = { vm.saveText(it); typing = false },
+                onDismiss = { typing = false },
+            )
+        } else {
+            // Typed straight into a topic or entry: saved as a capture, then filed there as the chosen type.
+            EntryComposerSheet(
+                heading = stringResource(R.string.in_context, target.label.orEmpty()),
+                showTitle = false,
+                onSave = { type, _, body ->
+                    vm.saveText(body, target.topicId, target.entryId, type)
+                    typing = false
+                    typingContext = null
+                },
+                onDismiss = { typing = false; typingContext = null },
+            )
+        }
     }
     photoTarget?.let { target ->
         PhotoSourceDialog(

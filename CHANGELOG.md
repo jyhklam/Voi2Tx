@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0 (development build)
+
+Build phase 5 (knowledge): topics, entries and the Inbox, all working by hand before AI arrives.
+
+### Added
+- Topics tab: a hierarchy of topics and subtopics with expand and collapse, Active, Completed and Archived filters, and a mic and type button on every row that records or types straight into that topic. (R02, R07)
+- Topic page: your own summary, other names (aliases), subtopics, related topics, and everything in the topic, filterable by type (note, idea, decision, question, event, progress). A capture bar stays pinned at the bottom. (R07, R08)
+- Topic actions: rename, move under another topic (moves that would create a loop are refused), pause, complete, archive, reactivate, privacy setting (flexible, approved server, or private), and merge with a preview of what moves. (R07, R08, R15)
+- Entry page: text, type, source recording (playable), photo count and place, the topics it is in (add or remove), entries appended to it, and its change history. Edit keeps the old version; delete is a recoverable tombstone. (R08)
+- Decisions: replace with a newer decision (the old one is kept and marked replaced), mark rejected, mark uncertain, or mark current. (R08)
+- Contextual capture: recording or typing inside a topic files the capture there; recording or typing on an entry appends to it. The topic or entry is stored before any audio is written, so the link survives the app closing. (R02, R07)
+- One entry can sit in several topics without being copied. (R07)
+- Inbox: captures not yet in a topic, with a badge on Home only when there is something to sort. File each one as a type into one or more topics, or create a topic on the spot. (R06)
+- Undo: every change shows Undo straight away, and History lists recent changes with Undo, including merges. (R06)
+- Database schema version 3: topics, relations, aliases, entries, entry-topic links, decisions, revisions and activity, added through a non-destructive auto-migration. (R17)
+- 11 new tests for hierarchy rules, renames, links, edits, deletes, decisions, merge and undo, contextual capture and the Inbox. 28 tests in total. (T06, T07)
+
+### Known limitations
+- Topic summaries are your own text for now. AI-generated summaries come with AI processing.
+- Tasks and reminders are not here yet (phase 6).
+
 ## 0.2.0 (development build)
 
 Build phase 2 (capture), completing it.

@@ -7,6 +7,10 @@ import androidx.lifecycle.viewModelScope
 import android.content.ContentResolver
 import android.net.Uri
 import com.jyhklam.voi2tx.data.CaptureRepository
+import com.jyhklam.voi2tx.data.KnowledgeRepository
+import com.jyhklam.voi2tx.domain.EntryType
+import com.jyhklam.voi2tx.domain.Topic
+import kotlinx.coroutines.flow.combine
 import com.jyhklam.voi2tx.data.PreparedPhoto
 import com.jyhklam.voi2tx.domain.Capture
 import com.jyhklam.voi2tx.domain.JobKind
@@ -20,10 +24,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class HomeViewModel(private val repository: CaptureRepository) : ViewModel() {
+class HomeViewModel(private val repository: CaptureRepository, knowledge: KnowledgeRepository) : ViewModel() {
 
     val recent: StateFlow<List<Capture>> = repository.observeRecent()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val topics: StateFlow<List<Topic>> = knowledge.observeTopics()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Captures not yet filed into any topic (the Inbox). */
+    val unfiled: StateFlow<List<Capture>> = combine(repository.observeRecent(500), knowledge.observeUnfiledCaptureIds()) { all, ids ->
+        val wanted = ids.toSet()
+        all.filter { it.id in wanted }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val queue: StateFlow<Map<JobKind, Map<JobState, Int>>> = repository.observeQueue()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
@@ -62,10 +75,10 @@ class HomeViewModel(private val repository: CaptureRepository) : ViewModel() {
     val playingId: StateFlow<String?> = _playingId.asStateFlow()
     private var player: MediaPlayer? = null
 
-    fun saveText(text: String) {
+    fun saveText(text: String, topicId: String? = null, entryId: String? = null, fileAs: EntryType? = null) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        viewModelScope.launch { repository.saveText(trimmed) }
+        viewModelScope.launch { repository.saveText(trimmed, topicId, entryId, fileAs) }
     }
 
     /** Plays a voice note so the user can check what was recorded. Tap again to stop. */
@@ -94,8 +107,8 @@ class HomeViewModel(private val repository: CaptureRepository) : ViewModel() {
         stopPlayback()
     }
 
-    class Factory(private val repository: CaptureRepository) : ViewModelProvider.Factory {
+    class Factory(private val repository: CaptureRepository, private val knowledge: KnowledgeRepository) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = HomeViewModel(repository) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = HomeViewModel(repository, knowledge) as T
     }
 }
