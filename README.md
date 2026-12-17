@@ -4,7 +4,7 @@ Voi2Tx is an Android app for capturing thoughts by voice or text with as little 
 It saves everything on your phone first and organises it with AI later.
 The full product plan is in the `Voi2Tx_*_v1.0.md` documents, and `AGENTS.md` holds the engineering rules.
 
-**Status:** early development (all 10 build phases done; not yet tested on a phone). Not production ready.
+**Status:** version 1.0.0, the first production release, signed with the project's release key. All 10 build phases are done. It has not yet been through on-device testing; what is verified and what is still open is in [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).
 
 ## What works in this build
 
@@ -23,14 +23,16 @@ The full product plan is in the `Voi2Tx_*_v1.0.md` documents, and `AGENTS.md` ho
 - **Diagnostics (optional, off by default):** local-only performance numbers, logs, usage counts and technical details, each with its own switch. Only numbers and short codes are recorded, never your notes or keys; nothing is sent anywhere. Save a report to share if you want help, clear it at any time, and run a speed benchmark of your installed models.
 - **Settings:** permissions, storage, backup, privacy and app lock, diagnostics, the processing queue, speech-to-text models, AI sorting, search and updates.
 
-Not built yet: asking the assistant by voice. Signed releases start once a signing key is set up (see below). What is verified, and what still blocks V1.0, is in [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).
+Not built yet: asking the assistant by voice.
 Those parts say so in the app.
 
 ## Install on your phone
 
 1. Open the repository's **Releases** page (right-hand side of the repository's main page) and download the latest `Voi2Tx-…apk`.
 2. Open the file on your phone. If Android asks, allow your browser or file manager to install unknown apps.
-3. A **pre-release** with `-dev` in the name is a development build. It installs as a separate app and is signed with a temporary key. A newer development build may need the old one uninstalled first, which deletes its notes.
+3. From 1.0.0 every release is signed with the same key, so each new version installs over the old one and keeps your notes. You can also update from inside the app: Settings, About, Check for updates.
+
+**Moving from a development build (0.x, the app called Voi2Tx with `-dev` versions):** the production app is a separate app and does not replace it. In the development app open Settings, Backup and save a backup (with recordings if you want them). Install 1.0.0, open Settings, Backup, Restore and choose that file. Download your speech-to-text and AI models again, and re-enter an AI provider key if you use one. When everything is there, uninstall the development app.
 
 ## Build it yourself
 
@@ -57,15 +59,13 @@ To publish a new version, raise `versionName` and `versionCode` and merge to `ma
 
 ### Signed releases (one-time setup)
 
-Without a signing key the workflow publishes development pre-releases. To publish signed releases that update in place:
+Releases from 1.0.0 must be signed: without the key the release workflow fails instead of publishing (0.x versions published unsigned development builds). The app ID is `com.jyhklam.voi2tx` and must never change.
 
-1. Create a keystore on your own computer and keep a backup somewhere safe. If it is lost, existing installs can never be updated.
-   ```bash
-   keytool -genkeypair -v -keystore voi2tx-release.jks -alias voi2tx -keyalg RSA -keysize 4096 -validity 10000
-   ```
-2. In the repository, open **Settings → Environments**, choose **release**, and add these secrets:
-   - `VOI2TX_KEYSTORE_BASE64`: the output of `base64 -w0 voi2tx-release.jks`
-   - `VOI2TX_KEYSTORE_PASSWORD`, `VOI2TX_KEY_ALIAS` (`voi2tx`), `VOI2TX_KEY_PASSWORD`
-3. Confirm the production app ID in `app/build.gradle.kts`, which is currently the placeholder `com.jyhklam.voi2tx`. It cannot change after people install signed builds.
+1. Keep the release keystore (`voi2tx-release.jks`) and its password backed up somewhere safe, offline as well as online. If it is lost, installed copies can never be updated again.
+2. In the repository, open **Settings → Environments**, choose **release** (create it if it is missing), and add these secrets:
+   - `VOI2TX_KEYSTORE_BASE64`: the keystore as base64 (`base64 -w0 voi2tx-release.jks`)
+   - `VOI2TX_KEYSTORE_PASSWORD` and `VOI2TX_KEY_PASSWORD`: the keystore password (the same for both)
+   - `VOI2TX_KEY_ALIAS`: `voi2tx`
+3. Run **Release APK** again from the **Actions** tab, or push a new version to `main`.
 
 Never commit the keystore or its passwords.

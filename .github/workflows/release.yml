@@ -48,6 +48,16 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
+      - name: Require the signing key for production versions
+        # From 1.0.0 every release must be signed with the one release key, so installed copies can update.
+        # Without the key this fails rather than publishing a development build under a production version.
+        if: env.HAS_SIGNING_KEY != 'true'
+        run: |
+          case "${{ steps.version.outputs.version }}" in
+            0.*) echo "Pre-1.0 version: a development build will be published." ;;
+            *) echo "::error::Version ${{ steps.version.outputs.version }} needs the release signing key. Add the VOI2TX_* secrets to the release environment, then run this workflow again from the Actions tab."; exit 1 ;;
+          esac
+
       - name: Skip if this version is already released
         id: existing
         env:

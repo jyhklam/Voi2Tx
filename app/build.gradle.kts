@@ -14,14 +14,14 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        // PLACEHOLDER production application ID: confirm before the first signed release.
-        // Changing it later makes Android treat the app as a different app (data is not carried over).
+        // Production application ID, fixed from v1.0.0. Never change it: Android would treat the app as a
+        // different app, and installed copies could no longer be updated (their data would not carry over).
         applicationId = "com.jyhklam.voi2tx"
         minSdk = 26
         targetSdk = 35
         // versionCode must increase with every release that users install.
-        versionCode = 10
-        versionName = "0.10.0"
+        versionCode = 11
+        versionName = "1.0.0"
 
         // On-device speech-to-text (whisper.cpp) is built for 64-bit ARM phones only.
         ndk { abiFilters += "arm64-v8a" }

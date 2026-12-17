@@ -35,12 +35,15 @@ None of the cases below has been run on a real phone yet. Nothing here is a meas
 | T24 instructions inside notes | `ExtractionServiceTest`, `ProviderAndContractTest`, `AssistantTest` | — |
 | T25 provider offline or over quota | `ProviderAndContractTest`, `ExtractionServiceTest` (errors classified, no automatic switch to another provider) | Real provider over quota |
 
-## Release blockers
+## Before and after 1.0.0
 
-V1.0 is not released until each of these is cleared.
+Settled for 1.0.0:
 
-1. **Production app ID.** `app/build.gradle.kts` still uses the placeholder `com.jyhklam.voi2tx`. Once signed builds are installed it cannot change. Needs the owner's decision.
-2. **Signing key.** The release workflow publishes signed APKs once the `release` environment has the four `VOI2TX_*` secrets (see README, Signed releases). Until then every release is a development pre-release.
+1. **Production app ID:** `com.jyhklam.voi2tx`, fixed from 1.0.0.
+2. **Signing key:** one release key, held by the owner and stored as the `release` environment's secrets. The release workflow refuses to publish 1.x without it.
+
+The owner chose to release 1.0.0 before the on-device checks below. They remain open and should be done on the first installed copy:
+
 3. **On-device checks.** Every "Still needs a real phone" item above. In particular: recording through calls and screen-off (T03), reminders after a reboot (T09), and upgrading a signed install (T20).
 4. **Model measurements.** Speed and memory for speech-to-text, the language model and the search model on the target phone (T19). The in-app benchmark records speed; memory and heat need a device profiler.
 

@@ -23,7 +23,7 @@ needs the topic/entry/task tables from phases 5 and 6 to file results into.
 | 7 Search/RAG | FTS4 with CJK splitting, Multilingual E5 Small embeddings on llama.cpp, model namespaces and safe re-index, hybrid ranking (RRF), filters, assistant with verified citations, privacy filtering and history, schema v7 | Done (device test pending; voice questions and assistant actions deferred) | v0.7.0 |
 | 8 Maintenance | Audio retention (default, per topic, per recording), storage explorer with drill-down and cache clear, manual purge with preview, backup ZIP with manifest and checksums, staged restore with journalled swap and rollback, Markdown/JSON/CSV export, update check with checksum, package and signer checks | Done (device test pending) | v0.8.0 |
 | 9 Controls | Biometric or screen-lock app lock (with record and stop while locked), local diagnostics with master and per-category switches (all off), redaction, caps, clear and a sanitised report, speed benchmark on fixed input | Done (device test pending) | v0.9.0 |
-| 10 Release | Accessibility checks (labels, 48 dp targets, large text, dark mode), dark window theme, radio semantics, pinned CI actions, Gradle checksum, test downloads moved to Gradle, release readiness review (docs/RELEASE_READINESS.md). Signed V1.0 waits on the owner's app ID, signing key and on-device checks | Done for this cloud session; V1.0 blocked (see readiness) | v0.10.0 |
+| 10 Release | Accessibility checks (labels, 48 dp targets, large text, dark mode), dark window theme, radio semantics, pinned CI actions, Gradle checksum, test downloads moved to Gradle, release readiness review (docs/RELEASE_READINESS.md). | Done | v0.10.0, then v1.0.0 (signed production release) |
 
 ## Environment notes (for whoever continues)
 

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0
+
+The first production release. Same features as 0.10.0, now as the real app.
+
+### Changed
+- Signed with the project's release key, and published as a full release instead of a development pre-release. Every later version is signed with the same key, so it installs over the previous one and keeps your notes, and the in-app update check can install it.
+- The app ID `com.jyhklam.voi2tx` is now fixed. The production app installs alongside the old development app (`com.jyhklam.voi2tx.dev`); move your notes across with Backup and Restore (see README, Install on your phone).
+- The release workflow refuses to publish a 1.x version without the signing key, rather than falling back to an unsigned development build.
+
+### Known limitations
+- Not yet tested on a phone; the open on-device checks are listed in docs/RELEASE_READINESS.md.
+- Asking the assistant by voice is not built yet.
+- Backups are not encrypted.
+
 ## 0.10.0 (development build)
 
 Build phase 10 (release preparation). Accessibility and build-safety polish, and an honest list of what is left before V1.0.
