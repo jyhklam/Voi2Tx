@@ -29,6 +29,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.File
+import com.jyhklam.voi2tx.data.StorageRoot
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.nio.file.Files
@@ -185,6 +187,57 @@ class TranscriptionServiceTest {
         // 700 s in 300 s chunks: three calls after the smoke test.
         assertEquals(4, engine.languages.size)
         assertEquals("ms", stt.observeTranscripts(id).first().single().language)
+    }
+
+    /** A long recording stopped part-way (Android stopping background work) continues from the last finished piece. */
+    @Test
+    fun aStoppedLongRecordingContinuesWhereItLeftOff() = runBlocking {
+        installModel()
+        val service = TranscriptionService(db, storage, models, engine, FakeDecoder(seconds = 700), knowledge, scheduler, language = { language }, clock = { now })
+        val id = record()
+        val before = engine.languages.size // the model's smoke test
+        // Stopped after the first of three pieces.
+        assertEquals(0, service.runPending({ engine.languages.size - before >= 1 }))
+        assertEquals(1, engine.languages.size - before)
+        assertEquals(JobState.READY.name, job(id, JobKind.TRANSCRIBE).state)
+        val checkpoint = File(storage.dir(StorageRoot.DOWNLOADS), "staging/transcription/$id.json")
+        assertTrue(checkpoint.isFile)
+        // The next run transcribes only the two pieces left, and the transcript has all three.
+        assertEquals(1, service.runPending({ false }))
+        assertEquals(3, engine.languages.size - before)
+        val t = service.observeTranscripts(id).first().single()
+        assertEquals(3, Regex("hello world").findAll(t.text).count())
+        assertEquals(3, org.json.JSONArray(db.modelDao().originalTranscript(id)!!.segmentsJson).length())
+        assertTrue(!checkpoint.exists())
+    }
+
+    @Test
+    fun savedProgressIsNotReusedAfterTheLanguageChanges() = runBlocking {
+        installModel()
+        val service = TranscriptionService(db, storage, models, engine, FakeDecoder(seconds = 700), knowledge, scheduler, language = { language }, clock = { now })
+        val id = record()
+        val before = engine.languages.size
+        service.runPending({ engine.languages.size - before >= 2 })
+        language = "zh"
+        service.runPending({ false })
+        // Two pieces in the first language, then all three again in the new one.
+        assertEquals(5, engine.languages.size - before)
+        assertEquals(listOf("zh", "zh", "zh"), engine.languages.takeLast(3))
+        assertEquals(1, service.observeTranscripts(id).first().size)
+    }
+
+    /** After the phone kills the app, the next app start resumes the recording at once instead of after the 30-minute lease. */
+    @Test
+    fun aJobLeftByAKilledAppResumesWhenTheAppStartsAgain() = runBlocking {
+        installModel()
+        val id = record()
+        val j = job(id, JobKind.TRANSCRIBE)
+        db.processingDao().updateJob(j.copy(state = JobState.RUNNING.name, attempt = 1, leaseUntil = now + 60_000, updatedAt = now))
+        assertEquals(0, stt.runPending({ false })) // same process: its lease is respected
+        now += 1_000
+        val restarted = TranscriptionService(db, storage, models, engine, decoder, knowledge, scheduler, language = { language }, clock = { now }, processStartedAt = now)
+        assertEquals(1, restarted.runPending({ false }))
+        assertEquals(1, restarted.observeTranscripts(id).first().size)
     }
 
     @Test

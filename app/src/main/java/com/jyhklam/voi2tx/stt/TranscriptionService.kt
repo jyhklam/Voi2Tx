@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.Locale
 import java.util.UUID
 
@@ -48,6 +49,10 @@ class TranscriptionService(
     private val scheduler: ModelWorkScheduler,
     private val language: () -> String?,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Progress of long recordings, one file per recording, so a stopped run continues where it left off. */
+    private val checkpointDir: File = File(storage.dir(StorageRoot.DOWNLOADS), "staging/transcription"),
+    /** When this app process started; a job claimed before then was cut off by the process being killed. 0: not used. */
+    private val processStartedAt: Long = 0,
 ) {
     private val jobs = db.processingDao()
     private val modelDao = db.modelDao()
@@ -99,7 +104,7 @@ class TranscriptionService(
 
     private suspend fun claim(): JobEntity? = db.withTransaction {
         val now = clock()
-        val job = jobs.nextRunnable(JobKind.TRANSCRIBE.name, now) ?: return@withTransaction null
+        val job = jobs.nextRunnable(JobKind.TRANSCRIBE.name, now, processStartedAt) ?: return@withTransaction null
         val claimed = job.copy(state = JobState.RUNNING.name, attempt = job.attempt + 1, leaseUntil = now + LEASE_MILLIS, updatedAt = now)
         jobs.updateJob(claimed)
         claimed
@@ -116,12 +121,14 @@ class TranscriptionService(
         val captureId = job.captureId ?: return finish(job, JobState.FAILED_PERMANENT, "NO_CAPTURE").let { false }
         val capture = db.captureDao().capture(captureId)
         if (capture == null || capture.deletedAt != null || capture.state == CaptureState.CANCELED.name) {
+            checkpointFile(captureId).delete()
             finish(job, JobState.CANCELED, null)
             return false
         }
         if (modelDao.originalTranscript(captureId) != null) {
             // Already transcribed (the app was stopped right after saving): just close the job.
             finishSuccess(job, captureId, null, active)
+            checkpointFile(captureId).delete()
             return false
         }
         val asset = db.captureDao().assetsFor(captureId).firstOrNull { it.kind == "AUDIO" && it.removedAt == null }
@@ -132,19 +139,29 @@ class TranscriptionService(
             return false
         }
         jobs.setCaptureState(captureId, CaptureState.PROCESSING.name)
-        val texts = mutableListOf<String>()
-        val segments = JSONArray()
-        var detected: String? = null
+        // Pieces already transcribed by an earlier run of this job (same model, language and audio) are reused.
+        val checkpoint = Checkpoint.load(checkpointFile(captureId), active, language(), audio.length())
+            ?: Checkpoint(active.modelId, active.version, language(), audio.length())
+        val texts = checkpoint.texts
+        val segments = checkpoint.segments
+        var detected: String? = checkpoint.detected
         return try {
             val totalMillis = (capture.durationMillis ?: 0L).coerceAtLeast(1L)
             val startedAt = clock()
             var offsetMillis = 0L
+            var index = 0
             decoder.decode(audio, CHUNK_SECONDS) { pcm ->
                 if (isStopped()) throw SttCancelledException()
                 val base = offsetMillis
+                val chunkMillis = pcm.size * 1000L / STT_SAMPLE_RATE
+                offsetMillis += chunkMillis
+                if (index++ < checkpoint.chunksDone) {
+                    onProgress((offsetMillis * 100 / totalMillis).toInt().coerceIn(0, 99))
+                    return@decode
+                }
                 val result = model.transcribe(
                     pcm, language(), prompt = null,
-                    onProgress = { p -> onProgress(((base + pcm.size * 1000L / STT_SAMPLE_RATE * p / 100) * 100 / totalMillis).toInt().coerceIn(0, 99)) },
+                    onProgress = { p -> onProgress(((base + chunkMillis * p / 100) * 100 / totalMillis).toInt().coerceIn(0, 99)) },
                     isCancelled = isStopped,
                 )
                 if (detected == null) detected = result.language
@@ -152,7 +169,11 @@ class TranscriptionService(
                     segments.put(JSONObject().put("start", base + s.startMillis).put("end", base + s.endMillis).put("text", s.text))
                 }
                 texts += result.text
-                offsetMillis += pcm.size * 1000L / STT_SAMPLE_RATE
+                checkpoint.chunksDone = index
+                checkpoint.detected = detected
+                checkpoint.save(checkpointFile(captureId))
+                // Still working: keep the job's claim fresh so a restart does not think it was abandoned.
+                jobs.renewLease(job.id, clock() + LEASE_MILLIS, clock())
             }
             val text = joinSegments(texts).take(MAX_TEXT)
             val transcript = TranscriptEntity(
@@ -162,6 +183,7 @@ class TranscriptionService(
                 createdAt = clock(),
             )
             finishSuccess(job, captureId, transcript, active)
+            checkpointFile(captureId).delete()
             com.jyhklam.voi2tx.diagnostics.Monitor.metric("stt", "transcribe", ((clock() - startedAt).toDouble()), "ms", mapOf("model" to active.modelId, "audio_ms" to totalMillis, "chunks" to texts.size))
             com.jyhklam.voi2tx.diagnostics.Monitor.usage("transcribed")
             knowledge.fillFromTranscript(captureId, text)
@@ -193,6 +215,7 @@ class TranscriptionService(
                 ),
             )
             jobs.setCaptureState(captureId, if (permanent) CaptureState.FAILED_PERMANENT.name else CaptureState.FAILED_RETRYABLE.name)
+            if (permanent) checkpointFile(captureId).delete()
             false
         }
     }
@@ -223,6 +246,58 @@ class TranscriptionService(
     }
 
     private fun TranscriptEntity.toTranscript() = Transcript(captureId, version, text, language, origin == EDIT, modelId, createdAt)
+
+    private fun checkpointFile(captureId: String) = File(checkpointDir, "$captureId.json")
+
+    /**
+     * What earlier runs finished for one recording: the text and timings of each transcribed piece.
+     * Used only when the model, language setting and audio file are unchanged.
+     */
+    private class Checkpoint(
+        val modelId: String,
+        val version: String,
+        val language: String?,
+        val audioBytes: Long,
+        var chunksDone: Int = 0,
+        var detected: String? = null,
+        val texts: MutableList<String> = mutableListOf(),
+        val segments: JSONArray = JSONArray(),
+    ) {
+        fun save(file: File) {
+            file.parentFile?.mkdirs()
+            val json = JSONObject()
+                .put("modelId", modelId).put("version", version).put("language", language ?: JSONObject.NULL)
+                .put("audioBytes", audioBytes).put("chunkSeconds", CHUNK_SECONDS).put("chunksDone", chunksDone)
+                .put("detected", detected ?: JSONObject.NULL).put("texts", JSONArray(texts)).put("segments", segments)
+            val tmp = File(file.path + ".tmp")
+            tmp.writeText(json.toString())
+            if (!tmp.renameTo(file)) {
+                file.delete()
+                tmp.renameTo(file)
+            }
+        }
+
+        companion object {
+            fun load(file: File, active: ModelInventoryEntity, language: String?, audioBytes: Long): Checkpoint? = runCatching {
+                if (!file.isFile) return null
+                val j = JSONObject(file.readText())
+                val same = j.getString("modelId") == active.modelId && j.getString("version") == active.version &&
+                    j.optString("language").takeUnless { j.isNull("language") } == language &&
+                    j.getLong("audioBytes") == audioBytes && j.getInt("chunkSeconds") == CHUNK_SECONDS
+                if (!same) {
+                    file.delete()
+                    return null
+                }
+                val texts = j.getJSONArray("texts").let { a -> MutableList(a.length()) { a.getString(it) } }
+                val done = j.getInt("chunksDone")
+                if (done != texts.size) return null
+                Checkpoint(
+                    active.modelId, active.version, language, audioBytes, done,
+                    j.optString("detected").takeUnless { j.isNull("detected") }, texts, j.getJSONArray("segments"),
+                )
+            }.getOrNull()
+        }
+    }
 
     companion object {
         const val ORIGINAL = "ORIGINAL"

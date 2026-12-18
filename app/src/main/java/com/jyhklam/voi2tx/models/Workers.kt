@@ -88,7 +88,19 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
 class TranscriptionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as Voi2TxApp).container
-        container.transcription.runPending(isStopped = { isStopped })
+        // A pinned "Transcribing" notification makes this a foreground service, so Android does not stop a
+        // long recording's transcription in the background. Android may refuse while the app is in the
+        // background; the work then runs as ordinary background work and still resumes where it stopped.
+        runCatching { setForeground(getForegroundInfo()) }
+        var shown = -1
+        container.transcription.runPending(isStopped = { isStopped }) { percent ->
+            // Keeps the notification's progress current, in steps of 5%.
+            val step = percent / 5 * 5
+            if (step != shown) {
+                shown = step
+                runCatching { setForegroundAsync(foregroundInfo(applicationContext, NOTIFICATION_TRANSCRIBE, applicationContext.getString(R.string.transcribing_notification), step)) }
+            }
+        }
         if (!isStopped) container.extraction.runPending(isStopped = { isStopped })
         // Meaning search: vectors for new or edited records, when a search model is active.
         if (!isStopped) runCatching { container.search.embedPending(isStopped = { isStopped }) }
@@ -103,7 +115,7 @@ private const val CHANNEL = "processing"
 private const val NOTIFICATION_DOWNLOAD = 2001
 private const val NOTIFICATION_TRANSCRIBE = 2002
 
-private fun foregroundInfo(context: Context, id: Int, text: String): ForegroundInfo {
+private fun foregroundInfo(context: Context, id: Int, text: String, percent: Int? = null): ForegroundInfo {
     val nm = context.getSystemService(NotificationManager::class.java)
     if (nm.getNotificationChannel(CHANNEL) == null) {
         nm.createNotificationChannel(
@@ -115,7 +127,8 @@ private fun foregroundInfo(context: Context, id: Int, text: String): ForegroundI
         .setContentTitle(text)
         .setOngoing(true)
         .setSilent(true)
-        .setProgress(0, 0, true)
+        .setProgress(100, percent ?: 0, percent == null)
+        .apply { if (percent != null) setContentText("$percent%") }
         .build()
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         ForegroundInfo(id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)

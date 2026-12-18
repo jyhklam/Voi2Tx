@@ -76,6 +76,8 @@ class AppContainer(context: Context) {
     val transcription = TranscriptionService(
         database, storage, models, sttEngine, MediaCodecAudioDecoder(), knowledge, workScheduler,
         language = { preferences.sttLanguage.value },
+        // Jobs claimed before this process existed were cut off when the app was killed: resume them now.
+        processStartedAt = System.currentTimeMillis(),
     )
     val extraction = ExtractionService(database, knowledge, tasks, ProviderFactory { openProvider() }, workScheduler)
     val search = SearchIndex(database, models, llmEngine)

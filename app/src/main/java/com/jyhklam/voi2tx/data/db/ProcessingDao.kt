@@ -9,22 +9,27 @@ import androidx.room.Update
 interface ProcessingDao {
     /**
      * The oldest job of [kind] that can run now: waiting or ready, retryable and due, or running
-     * with an expired lease (the app was killed mid-job).
+     * with an expired lease, or claimed before [processStartedAt] (by an app process that has since
+     * been killed: the job resumes at once instead of after its lease runs out).
      */
     @Query(
         """
         SELECT * FROM job WHERE kind = :kind AND (
             state IN ('WAITING', 'READY')
             OR (state = 'FAILED_RETRYABLE' AND (nextAttemptAt IS NULL OR nextAttemptAt <= :now))
-            OR (state = 'RUNNING' AND (leaseUntil IS NULL OR leaseUntil < :now))
+            OR (state = 'RUNNING' AND (leaseUntil IS NULL OR leaseUntil < :now OR updatedAt < :processStartedAt))
         ) ORDER BY createdAt LIMIT 1
         """,
     )
-    suspend fun nextRunnable(kind: String, now: Long): JobEntity?
+    suspend fun nextRunnable(kind: String, now: Long, processStartedAt: Long = 0): JobEntity?
 
     /** Earliest time a retryable job of [kind] becomes due, for scheduling the next run. */
     @Query("SELECT MIN(nextAttemptAt) FROM job WHERE kind = :kind AND state = 'FAILED_RETRYABLE'")
     suspend fun nextRetryAt(kind: String): Long?
+
+    /** Blocking on purpose: called between pieces of a long transcription, from a worker thread. */
+    @Query("UPDATE job SET leaseUntil = :until, updatedAt = :now WHERE id = :id AND state = 'RUNNING'")
+    fun renewLease(id: String, until: Long, now: Long): Int
 
     @Query("SELECT * FROM job WHERE id = :id")
     suspend fun job(id: String): JobEntity?

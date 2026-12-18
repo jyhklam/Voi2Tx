@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.1
+
+Long recordings now finish transcribing even when you leave the app.
+
+### Fixed
+- Transcription runs with a pinned "Transcribing recordings" notification showing its progress, so Android keeps it going after you leave the app. (Before, Android could stop it after a few minutes, and on phones with strict battery management, such as Honor, a long recording could keep starting again and not finish.)
+- Progress is saved after every 5-minute piece of a recording. If the transcription is stopped anyway (phone restart, battery saver, the app being closed), it continues from the last finished piece instead of starting again from the beginning. Saved progress is only reused with the same speech model, language setting and audio, and is deleted once the transcript is stored.
+- After the phone closes the app in the middle of a transcription, it resumes as soon as the app runs again, instead of waiting 30 minutes.
+- 3 new tests: continuing a long recording after a stop, not reusing progress after the language changes, and resuming after the app was killed.
+
+A recording that was already stuck resumes after you update: open the app once, and it continues in the background with the notification.
+
 ## 1.0.0
 
 The first production release. Same features as 0.10.0, now as the real app.
