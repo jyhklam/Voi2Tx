@@ -240,6 +240,62 @@ class TranscriptionServiceTest {
         assertEquals(1, restarted.observeTranscripts(id).first().size)
     }
 
+    /** "Stop transcribing" mid-run: the job ends cancelled (not queued again) and the recording stays. */
+    @Test
+    fun stoppingARunningTranscriptionCancelsItAndKeepsTheRecording() = runBlocking {
+        installModel()
+        val service = TranscriptionService(db, storage, models, engine, FakeDecoder(seconds = 700), knowledge, scheduler, language = { language }, clock = { now })
+        val id = record()
+        val before = engine.languages.size
+        assertEquals(0, service.runPending({ if (engine.languages.size - before >= 1) service.requestStop(id); false }))
+        service.stop(id)
+        assertEquals(JobState.CANCELED.name, job(id, JobKind.TRANSCRIBE).state)
+        assertEquals(CaptureState.SAVED.name, db.captureDao().capture(id)!!.state)
+        assertNull(db.modelDao().originalTranscript(id))
+        assertTrue(captures.audioFile(id)!!.isFile)
+        assertEquals(0, service.runPending({ false })) // nothing left to run
+    }
+
+    @Test
+    fun transcribeAgainContinuesFromSavedPieces() = runBlocking {
+        installModel()
+        val service = TranscriptionService(db, storage, models, engine, FakeDecoder(seconds = 700), knowledge, scheduler, language = { language }, clock = { now })
+        val id = record()
+        val before = engine.languages.size
+        service.runPending({ if (engine.languages.size - before >= 1) service.requestStop(id); false })
+        service.stop(id)
+        val runs = scheduler.queueRuns
+        service.transcribeAgain(id)
+        assertEquals(JobState.READY.name, job(id, JobKind.TRANSCRIBE).state)
+        assertTrue(scheduler.queueRuns > runs)
+        assertEquals(1, service.runPending({ false }))
+        assertEquals(3, engine.languages.size - before) // only the two unfinished pieces ran again
+        assertEquals(3, Regex("hello world").findAll(service.observeTranscripts(id).first().single().text).count())
+    }
+
+    @Test
+    fun progressIsPublishedWithTheFirstStartTime() = runBlocking {
+        installModel()
+        val seen = mutableListOf<SttProgress?>()
+        val progress = object : TranscriptionProgress() {
+            override fun set(p: SttProgress?) { seen += p; super.set(p) }
+        }
+        val service = TranscriptionService(db, storage, models, engine, FakeDecoder(seconds = 700), knowledge, scheduler, language = { language }, clock = { now }, progress = progress)
+        val id = record()
+        val before = engine.languages.size
+        now = 1_000
+        service.runPending({ engine.languages.size - before >= 1 })
+        now = 50_000
+        service.runPending({ false })
+        val values = seen.filterNotNull()
+        assertTrue(values.isNotEmpty())
+        assertTrue(values.all { it.captureId == id && it.startedAt == 1_000L })
+        val percents = values.mapNotNull { it.percent }
+        assertEquals(percents.sorted(), percents)
+        assertTrue(percents.last() > 0)
+        assertNull(progress.current.value)
+    }
+
     @Test
     fun missingAudioFailsPermanentlyWithoutRetrying() = runBlocking {
         installModel()

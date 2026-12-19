@@ -31,6 +31,20 @@ interface ProcessingDao {
     @Query("UPDATE job SET leaseUntil = :until, updatedAt = :now WHERE id = :id AND state = 'RUNNING'")
     fun renewLease(id: String, until: Long, now: Long): Int
 
+    /** Cancels a capture's unfinished jobs of one kind, the running one included. */
+    @Query("UPDATE job SET state = 'CANCELED', leaseUntil = NULL, updatedAt = :now WHERE captureId = :captureId AND kind = :kind AND state IN ('WAITING', 'READY', 'RUNNING', 'FAILED_RETRYABLE', 'FAILED_PERMANENT')")
+    suspend fun cancelJobs(captureId: String, kind: String, now: Long): Int
+
+    /** Queues a capture's latest cancelled or failed job of one kind again, as a fresh attempt. */
+    @Query(
+        """
+        UPDATE job SET state = 'READY', attempt = 0, nextAttemptAt = NULL, errorCategory = NULL, leaseUntil = NULL, updatedAt = :now
+        WHERE id = (SELECT id FROM job WHERE captureId = :captureId AND kind = :kind ORDER BY createdAt DESC LIMIT 1)
+          AND state IN ('CANCELED', 'FAILED_RETRYABLE', 'FAILED_PERMANENT')
+        """,
+    )
+    suspend fun requeue(captureId: String, kind: String, now: Long): Int
+
     @Query("SELECT * FROM job WHERE id = :id")
     suspend fun job(id: String): JobEntity?
 

@@ -53,7 +53,11 @@ class TranscriptionService(
     private val checkpointDir: File = File(storage.dir(StorageRoot.DOWNLOADS), "staging/transcription"),
     /** When this app process started; a job claimed before then was cut off by the process being killed. 0: not used. */
     private val processStartedAt: Long = 0,
+    private val progress: TranscriptionProgress = TranscriptionProgress(),
 ) {
+    /** Recordings the person asked to stop (or deleted) while they were being transcribed. */
+    private val stopRequests: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     private val jobs = db.processingDao()
     private val modelDao = db.modelDao()
 
@@ -68,6 +72,29 @@ class TranscriptionService(
         modelDao.insertTranscript(
             latest.copy(id = UUID.randomUUID().toString(), version = latest.version + 1, text = clean, origin = EDIT, createdAt = clock()),
         )
+    }
+
+    /** Asks a run that is transcribing [captureId] right now to stop at the next check. Changes nothing stored. */
+    fun requestStop(captureId: String) {
+        stopRequests += captureId
+    }
+
+    /** "Stop transcribing": cancels the recording's transcription; the recording and any finished pieces are kept. */
+    suspend fun stop(captureId: String) {
+        jobs.cancelJobs(captureId, JobKind.TRANSCRIBE.name, clock())
+        jobs.setCaptureState(captureId, CaptureState.SAVED.name)
+        requestStop(captureId)
+    }
+
+    /** Forgets a stop request, for a recording whose transcription is queued again (Undo of a delete). */
+    fun clearStopRequest(captureId: String) {
+        stopRequests -= captureId
+    }
+
+    /** "Transcribe" after a stop or a failure: queues the recording again; finished pieces are reused. */
+    suspend fun transcribeAgain(captureId: String) {
+        stopRequests -= captureId
+        if (jobs.requeue(captureId, JobKind.TRANSCRIBE.name, clock()) > 0) scheduler.processQueue()
     }
 
     /** Puts failed transcriptions back in the queue. */
@@ -141,7 +168,13 @@ class TranscriptionService(
         jobs.setCaptureState(captureId, CaptureState.PROCESSING.name)
         // Pieces already transcribed by an earlier run of this job (same model, language and audio) are reused.
         val checkpoint = Checkpoint.load(checkpointFile(captureId), active, language(), audio.length())
-            ?: Checkpoint(active.modelId, active.version, language(), audio.length())
+            ?: Checkpoint(active.modelId, active.version, language(), audio.length(), startedAt = clock()).also { it.save(checkpointFile(captureId)) }
+        val stopped = { isStopped() || captureId in stopRequests }
+        progress.set(SttProgress(captureId, null, checkpoint.startedAt))
+        val report = { percent: Int ->
+            progress.set(SttProgress(captureId, percent, checkpoint.startedAt))
+            onProgress(percent)
+        }
         val texts = checkpoint.texts
         val segments = checkpoint.segments
         var detected: String? = checkpoint.detected
@@ -151,18 +184,18 @@ class TranscriptionService(
             var offsetMillis = 0L
             var index = 0
             decoder.decode(audio, CHUNK_SECONDS) { pcm ->
-                if (isStopped()) throw SttCancelledException()
+                if (stopped()) throw SttCancelledException()
                 val base = offsetMillis
                 val chunkMillis = pcm.size * 1000L / STT_SAMPLE_RATE
                 offsetMillis += chunkMillis
                 if (index++ < checkpoint.chunksDone) {
-                    onProgress((offsetMillis * 100 / totalMillis).toInt().coerceIn(0, 99))
+                    report((offsetMillis * 100 / totalMillis).toInt().coerceIn(0, 99))
                     return@decode
                 }
                 val result = model.transcribe(
                     pcm, language(), prompt = null,
-                    onProgress = { p -> onProgress(((base + chunkMillis * p / 100) * 100 / totalMillis).toInt().coerceIn(0, 99)) },
-                    isCancelled = isStopped,
+                    onProgress = { p -> report(((base + chunkMillis * p / 100) * 100 / totalMillis).toInt().coerceIn(0, 99)) },
+                    isCancelled = stopped,
                 )
                 if (detected == null) detected = result.language
                 result.segments.forEach { s ->
@@ -190,7 +223,13 @@ class TranscriptionService(
             onProgress(100)
             true
         } catch (e: SttCancelledException) {
-            // Stopped by the system or the user: back in the queue, the attempt does not count.
+            if (stopRequests.remove(captureId)) {
+                // The person stopped it or deleted the recording: cancelled, not queued again. Finished pieces are kept.
+                jobs.job(job.id)?.let { jobs.updateJob(it.copy(state = JobState.CANCELED.name, leaseUntil = null, updatedAt = clock())) }
+                jobs.setCaptureState(captureId, CaptureState.SAVED.name)
+                return false
+            }
+            // Stopped by the system: back in the queue, the attempt does not count.
             jobs.job(job.id)?.let { jobs.updateJob(it.copy(state = JobState.READY.name, attempt = (it.attempt - 1).coerceAtLeast(0), leaseUntil = null, updatedAt = clock())) }
             jobs.setCaptureState(captureId, CaptureState.SAVED.name)
             false
@@ -217,6 +256,8 @@ class TranscriptionService(
             jobs.setCaptureState(captureId, if (permanent) CaptureState.FAILED_PERMANENT.name else CaptureState.FAILED_RETRYABLE.name)
             if (permanent) checkpointFile(captureId).delete()
             false
+        } finally {
+            progress.set(null)
         }
     }
 
@@ -259,6 +300,8 @@ class TranscriptionService(
         val language: String?,
         val audioBytes: Long,
         var chunksDone: Int = 0,
+        /** When this recording's transcription first started, for "12 min so far". */
+        val startedAt: Long = 0,
         var detected: String? = null,
         val texts: MutableList<String> = mutableListOf(),
         val segments: JSONArray = JSONArray(),
@@ -267,7 +310,7 @@ class TranscriptionService(
             file.parentFile?.mkdirs()
             val json = JSONObject()
                 .put("modelId", modelId).put("version", version).put("language", language ?: JSONObject.NULL)
-                .put("audioBytes", audioBytes).put("chunkSeconds", CHUNK_SECONDS).put("chunksDone", chunksDone)
+                .put("audioBytes", audioBytes).put("chunkSeconds", CHUNK_SECONDS).put("chunksDone", chunksDone).put("startedAt", startedAt)
                 .put("detected", detected ?: JSONObject.NULL).put("texts", JSONArray(texts)).put("segments", segments)
             val tmp = File(file.path + ".tmp")
             tmp.writeText(json.toString())
@@ -292,7 +335,7 @@ class TranscriptionService(
                 val done = j.getInt("chunksDone")
                 if (done != texts.size) return null
                 Checkpoint(
-                    active.modelId, active.version, language, audioBytes, done,
+                    active.modelId, active.version, language, audioBytes, done, j.optLong("startedAt", 0L),
                     j.optString("detected").takeUnless { j.isNull("detected") }, texts, j.getJSONArray("segments"),
                 )
             }.getOrNull()
