@@ -172,6 +172,11 @@
     <string name="transcript_saved">Transcript saved. The original is kept.</string>
     <string name="no_speech_detected">No speech detected.</string>
     <string name="status_transcribing">Transcribing</string>
+    <string name="stt_starting">Starting…</string>
+    <string name="stt_just_started">%1$d%% · just started</string>
+    <string name="stt_so_far_min">%1$d%% · %2$d min so far</string>
+    <string name="stt_so_far_hours">%1$d%% · %2$d h %3$d min so far</string>
+    <string name="status_not_transcribed">Not transcribed</string>
     <string name="status_stt_failed">Not transcribed</string>
     <string name="status_no_speech">No speech</string>
     <string name="status_transcribed">Transcribed</string>
