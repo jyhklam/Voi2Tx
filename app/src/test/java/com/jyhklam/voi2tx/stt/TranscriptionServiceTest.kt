@@ -363,6 +363,31 @@ class TranscriptionServiceTest {
         assertEquals(5, engine.languages.size - before) // 2 before the kill + 3 after, none twice
     }
 
+    /** Progress saved by v1.0.1 has no start time; "time so far" must not count from 1970 ("499354 h so far"). */
+    @Test
+    fun progressSavedByAnOlderVersionCountsTimeFromNow() = runBlocking {
+        installModel()
+        val seen = mutableListOf<SttProgress?>()
+        val progress = object : TranscriptionProgress() {
+            override fun set(p: SttProgress?) { seen += p; super.set(p) }
+        }
+        val service = TranscriptionService(db, storage, models, engine, FakeDecoder(seconds = 700), knowledge, scheduler, language = { language }, clock = { now }, progress = progress)
+        val id = record()
+        val bytes = captures.audioFile(id)!!.length()
+        File(storage.dir(StorageRoot.DOWNLOADS), "staging/transcription/$id.json").apply {
+            parentFile!!.mkdirs()
+            writeText(
+                org.json.JSONObject().put("modelId", "tiny").put("version", "1").put("language", org.json.JSONObject.NULL)
+                    .put("audioBytes", bytes).put("chunkSeconds", 300).put("chunksDone", 1).put("detected", org.json.JSONObject.NULL)
+                    .put("texts", org.json.JSONArray(listOf("hello world"))).put("segments", org.json.JSONArray()).toString(),
+            )
+        }
+        val before = engine.languages.size
+        assertEquals(1, service.runPending({ false }))
+        assertEquals(2, engine.languages.size - before) // the saved piece was reused
+        assertTrue(seen.filterNotNull().all { it.startedAt == now })
+    }
+
     @Test
     fun missingAudioFailsPermanentlyWithoutRetrying() = runBlocking {
         installModel()

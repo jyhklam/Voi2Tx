@@ -172,7 +172,8 @@ class TranscriptionService(
         // Pieces already transcribed by an earlier run of this job (same model, language and audio) are reused.
         val checkpoint = Checkpoint.load(checkpointFile(captureId), active, language(), audio.length())
             ?: Checkpoint(active.modelId, active.version, language(), audio.length(), startedAt = clock()).also { it.save(checkpointFile(captureId)) }
-        if (restarted.remove(captureId)) {
+        // Restarted by the person, or progress saved by v1.0.1 (no start time): count the time from now.
+        if (restarted.remove(captureId) || checkpoint.startedAt <= 0L) {
             checkpoint.startedAt = clock()
             checkpoint.save(checkpointFile(captureId))
         }
