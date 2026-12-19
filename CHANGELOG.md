@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.5
+
+### Fixed
+- **Crash when opening a file chooser, the camera or a permission prompt.** "Save a diagnostics report" closed the app, and so could taking or picking a photo, backup, restore, export, importing a model and permission requests. The library behind fingerprint unlock was too old for the rest of the app; it is now current. Found with the crash details added in 1.0.4.
+
 ## 1.0.4
 
 ### Added
