@@ -18,7 +18,11 @@ class DiagnosticsReport(
     private val settings: () -> DiagSettings,
     private val device: DeviceFacts,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val exits: () -> List<LastExit> = { emptyList() },
 ) {
+    /** The last few times Android closed the app, newest first; empty when the phone keeps no record. */
+    fun lastExits(): List<LastExit> = runCatching(exits).getOrDefault(emptyList())
+
     fun write(out: OutputStream, benchmarks: List<BenchResult> = emptyList()) {
         val s = settings()
         val json = JSONObject()
@@ -31,11 +35,16 @@ class DiagnosticsReport(
             .put("sizes", JSONObject().apply { diagnostics.sizes().forEach { (c, b) -> put(c.name, b) } })
             .put("benchmarks", JSONArray(benchmarks.map { it.toJson() }))
             .put("savedBenchmarks", JSONArray(savedBenchmarks()))
+            .put("lastExits", JSONArray(lastExits().map(::exitJson)))
         val categories = JSONObject()
         DiagCategory.entries.forEach { c -> categories.put(c.name, JSONArray(diagnostics.lines(c).mapNotNull(::sanitize))) }
         json.put("collected", categories)
         out.write(json.toString(2).toByteArray())
     }
+
+    private fun exitJson(e: LastExit) = JSONObject()
+        .put("cause", e.cause.name).put("at", e.at).put("whileOpen", e.whileOpen)
+        .put("memoryMb", e.memoryMb ?: JSONObject.NULL).put("detail", e.detail?.let(LastExits::cleanDetail) ?: JSONObject.NULL)
 
     private fun savedBenchmarks(): List<JSONObject> = diagnostics.benchmarkDir().listFiles().orEmpty()
         .filter { it.isFile && it.name.endsWith(".json") }.sortedBy { it.name }.takeLast(20)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.3
+
+### Fixed
+- **Transcription time.** A recording whose transcription began in 1.0.1 showed an impossible time such as "499354 h 25 min so far". It now counts from when 1.0.3 picked it up.
+
+### Added
+- **Why the app last closed.** Settings → Diagnostics shows the last three times Android closed Voi2Tx and why (for example "Closed by the phone to free memory", "The app crashed" or "Stopped by the phone"), when, whether it was open or in the background, and how much memory it used. The saved diagnostics report includes the same, with any text that is not a system word removed. Needs Android 11 or later.
+
 ## 1.0.2
 
 Housekeeping for quick capture.

@@ -53,6 +53,9 @@ import com.jyhklam.voi2tx.diagnostics.Benchmark
 import com.jyhklam.voi2tx.diagnostics.DiagCategory
 import com.jyhklam.voi2tx.diagnostics.Diagnostics
 import com.jyhklam.voi2tx.diagnostics.DiagnosticsReport
+import com.jyhklam.voi2tx.diagnostics.ExitCause
+import com.jyhklam.voi2tx.diagnostics.LastExit
+import com.jyhklam.voi2tx.ui.common.formatCapturedAt
 import com.jyhklam.voi2tx.diagnostics.LogLevel
 import com.jyhklam.voi2tx.models.ModelTask
 import com.jyhklam.voi2tx.ui.stt.Card
@@ -82,6 +85,8 @@ fun DiagnosticsScreen(
     var results by remember { mutableStateOf<List<BenchResult>?>(null) }
     var running by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var exits by remember { mutableStateOf<List<LastExit>>(emptyList()) }
+    LaunchedEffect(Unit) { exits = withContext(Dispatchers.IO) { report.lastExits() } }
 
     LaunchedEffect(refresh, settings) { sizes = withContext(Dispatchers.IO) { diagnostics.sizes() } }
     BackHandler(onBack = onBack)
@@ -108,6 +113,13 @@ fun DiagnosticsScreen(
             Card {
                 SwitchRow(stringResource(R.string.diag_master), settings.master) { preferences.setDiagnostics(settings.copy(master = it)) }
                 Text(stringResource(R.string.diag_explain), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Card {
+                Text(stringResource(R.string.diag_last_closed), fontWeight = FontWeight.SemiBold)
+                if (exits.isEmpty()) {
+                    Text(stringResource(R.string.diag_last_closed_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                exits.take(3).forEach { e -> Text(exitLine(context.resources, e), style = MaterialTheme.typography.bodySmall) }
             }
             Card {
                 Text(stringResource(R.string.diag_categories), fontWeight = FontWeight.SemiBold)
@@ -212,6 +224,24 @@ private fun SwitchRow(label: String, checked: Boolean, enabled: Boolean = true, 
         Text(label, Modifier.weight(1f), color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
+}
+
+internal fun exitLine(res: android.content.res.Resources, e: LastExit): String {
+    val cause = res.getString(
+        when (e.cause) {
+            ExitCause.LOW_MEMORY -> R.string.exit_low_memory
+            ExitCause.CRASH -> R.string.exit_crash
+            ExitCause.NOT_RESPONDING -> R.string.exit_not_responding
+            ExitCause.STOPPED_BY_SYSTEM -> R.string.exit_stopped_by_system
+            ExitCause.STOPPED_BY_PERSON -> R.string.exit_stopped_by_person
+            ExitCause.UPDATED -> R.string.exit_updated
+            ExitCause.CLOSED_NORMALLY -> R.string.exit_closed_normally
+            ExitCause.OTHER -> R.string.exit_other
+        },
+    )
+    val parts = mutableListOf(cause, formatCapturedAt(e.at), res.getString(if (e.whileOpen) R.string.exit_while_open else R.string.exit_in_background))
+    e.memoryMb?.let { parts += res.getString(R.string.exit_memory, it) }
+    return parts.joinToString(" · ")
 }
 
 private fun categoryLabel(c: DiagCategory) = when (c) {

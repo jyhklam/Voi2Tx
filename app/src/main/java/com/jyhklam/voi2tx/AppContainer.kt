@@ -137,6 +137,7 @@ class AppContainer(context: Context) {
     val diagnosticsReport = com.jyhklam.voi2tx.diagnostics.DiagnosticsReport(
         diagnostics, settings = { preferences.diagnostics.value },
         device = com.jyhklam.voi2tx.diagnostics.DeviceFacts(android.os.Build.VERSION.SDK_INT, android.os.Build.SUPPORTED_ABIS.toList(), versionName),
+        exits = { com.jyhklam.voi2tx.diagnostics.LastExits.read(context) },
     )
     val benchmark = com.jyhklam.voi2tx.diagnostics.Benchmark(
         stt = {
