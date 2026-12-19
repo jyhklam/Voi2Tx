@@ -346,6 +346,23 @@ class TranscriptionServiceTest {
         assertTrue(seen.filterNotNull().all { it.startedAt == restartedAt })
     }
 
+    /** The phone kills the app half-way through a long recording; the next start continues from the saved pieces. */
+    @Test
+    fun aKilledAppContinuesALongRecordingFromItsSavedPieces() = runBlocking {
+        installModel()
+        val first = TranscriptionService(db, storage, models, engine, FakeDecoder(seconds = 1_500), knowledge, scheduler, language = { language }, clock = { now })
+        val id = record()
+        val before = engine.languages.size
+        first.runPending({ engine.languages.size - before >= 2 })
+        // What a killed process leaves behind: the job still marked running, its lease not yet over.
+        val j = job(id, JobKind.TRANSCRIBE)
+        db.processingDao().updateJob(j.copy(state = JobState.RUNNING.name, leaseUntil = now + 30 * 60_000, updatedAt = now))
+        now += 60_000
+        val restarted = TranscriptionService(db, storage, models, engine, FakeDecoder(seconds = 1_500), knowledge, scheduler, language = { language }, clock = { now }, processStartedAt = now)
+        assertEquals(1, restarted.runPending({ false }))
+        assertEquals(5, engine.languages.size - before) // 2 before the kill + 3 after, none twice
+    }
+
     @Test
     fun missingAudioFailsPermanentlyWithoutRetrying() = runBlocking {
         installModel()
