@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.2
+
+Housekeeping for quick capture.
+
+### Added
+- **Delete by swiping.** Swipe a recording, note or photo in "Just captured" from right to left to delete it. "Deleted · Undo" shows for 5 seconds; after that its audio or photo is removed from the phone. If notes or tasks were already made from it, you are asked whether to delete them too (they are kept unless you tick the box). TalkBack users get the same Delete as an action on the row.
+- **Play or read.** Tap a voice recording to open it: play and pause with a position bar, and read its transcript, which you can select, copy or share.
+- **Stop and restart transcription.** "Stop transcribing" in the same panel cancels it and keeps the recording; "Transcribe" starts it again and reuses the pieces already done. "Try again" appears if transcription failed.
+
+### Changed
+- **Transcription progress on Home.** A transcribing recording shows a small spinner, and under it the progress and time so far, for example "40% · 12 min so far". The time counts from when its transcription first started, even across restarts.
+
 ## 1.0.1
 
 Long recordings now finish transcribing even when you leave the app.

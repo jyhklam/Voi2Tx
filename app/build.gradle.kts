@@ -20,8 +20,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // versionCode must increase with every release that users install.
-        versionCode = 12
-        versionName = "1.0.1"
+        versionCode = 13
+        versionName = "1.0.2"
 
         // On-device speech-to-text (whisper.cpp) is built for 64-bit ARM phones only.
         ndk { abiFilters += "arm64-v8a" }
