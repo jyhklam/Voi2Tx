@@ -28,6 +28,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.toMutableStateList
 import com.jyhklam.voi2tx.ui.knowledge.CaptureContext
@@ -111,7 +112,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         val container = (application as Voi2TxApp).container
         setContent {
             Voi2TxTheme {
-                val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.captures, container.knowledge, container.tasks))
+                val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container.captures, container.knowledge, container.tasks, container.captureDeletion, container.transcription, container.transcriptionProgress))
                 val action by launchAction.collectAsStateWithLifecycle()
                 val locked by container.appLock.locked.collectAsStateWithLifecycle()
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
@@ -172,7 +173,12 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
     val recording by RecordingController.state.collectAsStateWithLifecycle()
     val recent by vm.recent.collectAsStateWithLifecycle()
     val playingId by vm.playingId.collectAsStateWithLifecycle()
+    val player by vm.player.collectAsStateWithLifecycle()
+    val sttProgress by vm.progress.collectAsStateWithLifecycle()
     val queue by vm.queue.collectAsStateWithLifecycle()
+    // The recording open in the play-or-read sheet, and the one waiting for "also delete notes?".
+    var openCaptureId by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf<Pair<String, com.jyhklam.voi2tx.data.LinkedCounts>?>(null) }
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var typing by rememberSaveable { mutableStateOf(false) }
     var photoTarget by rememberSaveable { mutableStateOf<String?>(null) }
@@ -470,20 +476,62 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                             )
                         }
                         else -> when (tab) {
-                            Tab.HOME -> HomeScreen(
-                                recent = recent,
-                                playingId = playingId,
-                                onRecord = startRecording,
-                                onType = { typingContext = null; typing = true },
-                                onPhoto = { photoTarget = NEW_PHOTO_CAPTURE },
-                                onPlay = vm::togglePlay,
-                                onOpenSettings = { open("settings") },
-                                onOpenSearch = { open("search") },
-                                photoFile = vm::photoFile,
-                                inboxCount = unfiled.size,
-                                onOpenInbox = { open("inbox") },
-                                modifier = m,
-                            )
+                            Tab.HOME -> {
+                                val deletedText = stringResource(R.string.deleted)
+                                val undoText = stringResource(R.string.undo)
+                                val deleteNow: (String, Boolean) -> Unit = { id, alsoLinked ->
+                                    if (openCaptureId == id) openCaptureId = null
+                                    vm.delete(id, alsoLinked) { d ->
+                                        scope.launch {
+                                            // A newer delete takes over the Undo bar; the older one's Undo time ends.
+                                            snackbar.currentSnackbarData?.dismiss()
+                                            val result = kotlinx.coroutines.withTimeoutOrNull(com.jyhklam.voi2tx.data.CaptureDeletion.UNDO_WINDOW_MILLIS) {
+                                                snackbar.showSnackbar(deletedText, actionLabel = undoText, duration = androidx.compose.material3.SnackbarDuration.Indefinite)
+                                            }
+                                            if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.undo(d)
+                                        }
+                                    }
+                                }
+                                HomeScreen(
+                                    recent = recent,
+                                    playingId = playingId,
+                                    onRecord = startRecording,
+                                    onType = { typingContext = null; typing = true },
+                                    onPhoto = { photoTarget = NEW_PHOTO_CAPTURE },
+                                    onOpen = { openCaptureId = it.id },
+                                    onOpenSettings = { open("settings") },
+                                    onOpenSearch = { open("search") },
+                                    photoFile = vm::photoFile,
+                                    inboxCount = unfiled.size,
+                                    onOpenInbox = { open("inbox") },
+                                    modifier = m,
+                                    progress = sttProgress,
+                                    onSwipeDelete = { c ->
+                                        vm.linkedCounts(c.id) { counts ->
+                                            if (counts.total == 0) deleteNow(c.id, false) else confirmDelete = c.id to counts
+                                        }
+                                    },
+                                )
+                                recent.firstOrNull { it.id == openCaptureId }?.let { c ->
+                                    com.jyhklam.voi2tx.ui.home.CaptureSheet(
+                                        capture = c,
+                                        player = player,
+                                        progress = sttProgress,
+                                        onPlayPause = { vm.playPause(c) },
+                                        onSeek = vm::seekTo,
+                                        onStopTranscribing = { vm.stopTranscribing(c.id) },
+                                        onTranscribe = { vm.transcribeAgain(c.id) },
+                                        onDismiss = { vm.stopPlayback(); openCaptureId = null },
+                                    )
+                                }
+                                confirmDelete?.let { (id, counts) ->
+                                    com.jyhklam.voi2tx.ui.home.DeleteLinkedDialog(
+                                        counts = counts,
+                                        onDelete = { alsoLinked -> confirmDelete = null; deleteNow(id, alsoLinked) },
+                                        onCancel = { confirmDelete = null },
+                                    )
+                                }
+                            }
                             Tab.TOPICS -> TopicsScreen(
                                 topics = topics,
                                 onOpenTopic = openTopic,

@@ -26,12 +26,33 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import com.jyhklam.voi2tx.data.CaptureDeletion
+import com.jyhklam.voi2tx.data.Deletion
+import com.jyhklam.voi2tx.data.LinkedCounts
+import com.jyhklam.voi2tx.stt.SttProgress
+import com.jyhklam.voi2tx.stt.TranscriptionProgress
+import com.jyhklam.voi2tx.stt.TranscriptionService
+
+/** The recording open in the play-or-read sheet. */
+data class PlayerState(val captureId: String, val playing: Boolean, val positionMillis: Int, val durationMillis: Int)
 
 class HomeViewModel(
     private val repository: CaptureRepository,
     knowledge: KnowledgeRepository,
     taskRepository: TaskRepository,
+    private val deletion: CaptureDeletion,
+    private val transcription: TranscriptionService,
+    progressSource: TranscriptionProgress,
 ) : ViewModel() {
+
+    /** The transcription running now, for "Transcribing · 40% · 12 min so far". */
+    val progress: StateFlow<SttProgress?> = progressSource.current
+
+    private val _player = MutableStateFlow<PlayerState?>(null)
+    val player: StateFlow<PlayerState?> = _player.asStateFlow()
+    private var ticker: Job? = null
 
     val tasks: StateFlow<List<TaskItem>> = taskRepository.observeTasks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -86,7 +107,7 @@ class HomeViewModel(
 
     private val _playingId = MutableStateFlow<String?>(null)
     val playingId: StateFlow<String?> = _playingId.asStateFlow()
-    private var player: MediaPlayer? = null
+    private var mediaPlayer: MediaPlayer? = null
 
     fun saveText(text: String, topicId: String? = null, entryId: String? = null, fileAs: EntryType? = null) {
         val trimmed = text.trim()
@@ -99,24 +120,103 @@ class HomeViewModel(
         val wasPlaying = _playingId.value == capture.id
         stopPlayback()
         if (wasPlaying) return
+        start(capture)
+    }
+
+    /** Play / Pause in the sheet: pauses and resumes the same recording, starts a different one from the beginning. */
+    fun playPause(capture: Capture) {
+        val current = _player.value
+        val mp = mediaPlayer
+        if (current != null && mp != null && current.captureId == capture.id) {
+            if (current.playing) {
+                runCatching { mp.pause() }
+                _player.value = current.copy(playing = false)
+                _playingId.value = null
+            } else {
+                runCatching { mp.start() }
+                _player.value = current.copy(playing = true)
+                _playingId.value = capture.id
+                tick()
+            }
+            return
+        }
+        stopPlayback()
+        start(capture)
+    }
+
+    fun seekTo(millis: Int) {
+        val mp = mediaPlayer ?: return
+        runCatching { mp.seekTo(millis) }
+        _player.value = _player.value?.copy(positionMillis = millis)
+    }
+
+    private fun start(capture: Capture) {
         val path = capture.audioRelativePath ?: return
         val file = runCatching { repository.resolveRecording(path) }.getOrNull() ?: return
         if (!file.exists()) return
         com.jyhklam.voi2tx.recording.RecordingController.playingCaptureId = capture.id
-        player = MediaPlayer().apply {
-            setDataSource(file.absolutePath)
-            setOnCompletionListener { stopPlayback() }
-            runCatching { prepare(); start() }.onFailure { stopPlayback(); return }
-        }
+        val mp = MediaPlayer()
+        mediaPlayer = mp
+        runCatching {
+            mp.setDataSource(file.absolutePath)
+            mp.setOnCompletionListener { stopPlayback() }
+            mp.prepare()
+            mp.start()
+        }.onFailure { stopPlayback(); return }
         _playingId.value = capture.id
-        com.jyhklam.voi2tx.recording.RecordingController.playingCaptureId = capture.id
+        _player.value = PlayerState(capture.id, playing = true, positionMillis = 0, durationMillis = runCatching { mp.duration }.getOrDefault(0).coerceAtLeast(0))
+        tick()
     }
 
-    private fun stopPlayback() {
-        runCatching { player?.release() }
-        player = null
+    /** Keeps the sheet's position bar moving while playing. */
+    private fun tick() {
+        ticker?.cancel()
+        ticker = viewModelScope.launch {
+            while (true) {
+                val mp = mediaPlayer ?: break
+                val state = _player.value ?: break
+                if (!state.playing) break
+                _player.value = state.copy(positionMillis = runCatching { mp.currentPosition }.getOrDefault(state.positionMillis))
+                delay(250)
+            }
+        }
+    }
+
+    fun stopPlayback() {
+        ticker?.cancel()
+        runCatching { mediaPlayer?.release() }
+        mediaPlayer = null
         _playingId.value = null
+        _player.value = null
         com.jyhklam.voi2tx.recording.RecordingController.playingCaptureId = null
+    }
+
+    fun linkedCounts(captureId: String, then: (LinkedCounts) -> Unit) {
+        viewModelScope.launch { then(deletion.linkedCounts(captureId)) }
+    }
+
+    /** Deletes at once; the files go when the Undo time is over (unless Undo is pressed first). */
+    fun delete(captureId: String, alsoLinked: Boolean, then: (Deletion) -> Unit) {
+        if (_player.value?.captureId == captureId || _playingId.value == captureId) stopPlayback()
+        viewModelScope.launch {
+            val d = deletion.delete(captureId, alsoLinked)
+            then(d)
+            delay(CaptureDeletion.UNDO_WINDOW_MILLIS + 500)
+            runCatching { deletion.purgeFiles() }
+        }
+    }
+
+    fun undo(d: Deletion) {
+        viewModelScope.launch { deletion.undo(d) }
+    }
+
+    fun stopTranscribing(captureId: String) {
+        viewModelScope.launch { transcription.stop(captureId) }
+    }
+
+    /** "Transcribe" after a stop, or "Try again" after a failure. */
+    fun transcribeAgain(captureId: String) {
+        viewModelScope.launch { transcription.transcribeAgain(captureId) }
     }
 
     override fun onCleared() {
@@ -127,8 +227,12 @@ class HomeViewModel(
         private val repository: CaptureRepository,
         private val knowledge: KnowledgeRepository,
         private val tasks: TaskRepository,
+        private val deletion: CaptureDeletion,
+        private val transcription: TranscriptionService,
+        private val progress: TranscriptionProgress,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = HomeViewModel(repository, knowledge, tasks) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            HomeViewModel(repository, knowledge, tasks, deletion, transcription, progress) as T
     }
 }

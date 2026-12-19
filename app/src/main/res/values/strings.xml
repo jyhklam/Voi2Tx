@@ -176,7 +176,28 @@
     <string name="stt_just_started">%1$d%% · just started</string>
     <string name="stt_so_far_min">%1$d%% · %2$d min so far</string>
     <string name="stt_so_far_hours">%1$d%% · %2$d h %3$d min so far</string>
-    <string name="status_not_transcribed">Not transcribed</string>
+    <string name="status_not_transcribed">Stopped</string>
+    <string name="stop_transcribing">Stop transcribing</string>
+    <string name="transcribe">Transcribe</string>
+    <string name="transcription_stopped">Transcription was stopped. The recording is kept.</string>
+    <string name="transcription_failed">This recording could not be transcribed.</string>
+    <string name="transcription_queued">Waiting to be transcribed.</string>
+    <string name="copy">Copy</string>
+    <string name="share">Share</string>
+    <string name="copied">Copied</string>
+    <string name="deleted">Deleted</string>
+    <string name="delete_capture_title">Delete this capture?</string>
+    <string name="delete_capture_body">It is removed from your phone after a few seconds. You can undo right after deleting.</string>
+    <string name="delete_also_linked">Also delete %1$s made from it</string>
+    <string name="linked_and">%1$s and %2$s</string>
+    <plurals name="linked_notes">
+        <item quantity="one">%d note</item>
+        <item quantity="other">%d notes</item>
+    </plurals>
+    <plurals name="linked_tasks">
+        <item quantity="one">%d task</item>
+        <item quantity="other">%d tasks</item>
+    </plurals>
     <string name="status_stt_failed">Not transcribed</string>
     <string name="status_no_speech">No speech</string>
     <string name="status_transcribed">Transcribed</string>

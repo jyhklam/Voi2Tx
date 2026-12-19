@@ -1,5 +1,18 @@
 package com.jyhklam.voi2tx.ui.home
 
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import com.jyhklam.voi2tx.stt.SttProgress
+import com.jyhklam.voi2tx.ui.common.transcribingDetail
+import kotlinx.coroutines.delay
+
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -79,13 +92,18 @@ fun HomeScreen(
     onRecord: () -> Unit,
     onType: () -> Unit,
     onPhoto: () -> Unit,
-    onPlay: (Capture) -> Unit,
+    /** Tapping a voice recording: opens it to play or read. */
+    onOpen: (Capture) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenSearch: () -> Unit,
     photoFile: (String) -> File,
     inboxCount: Int,
     onOpenInbox: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The transcription running now, if any. */
+    progress: SttProgress? = null,
+    /** Swiping a row right-to-left (or the row's Delete action). */
+    onSwipeDelete: (Capture) -> Unit = {},
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         // The button shrinks on short screens (outer display in landscape) so the text still fits above it.
@@ -173,9 +191,18 @@ fun HomeScreen(
                 }
             } else {
                 items(recent, key = { it.id }) { capture ->
-                    Column(Modifier.padding(horizontal = 16.dp).background(MaterialTheme.colorScheme.surface)) {
-                        CaptureRow(capture, playing = playingId == capture.id, onPlay = { onPlay(capture) }, photoFile = photoFile)
-                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                    SwipeToDelete(onDelete = { onSwipeDelete(capture) }) {
+                        Column(Modifier.padding(horizontal = 16.dp).background(MaterialTheme.colorScheme.surface)) {
+                            CaptureRow(
+                                capture,
+                                playing = playingId == capture.id,
+                                progress = progress?.takeIf { it.captureId == capture.id },
+                                onOpen = { onOpen(capture) },
+                                onDelete = { onSwipeDelete(capture) },
+                                photoFile = photoFile,
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                        }
                     }
                 }
                 item {
@@ -222,14 +249,49 @@ private fun BigMicButton(onClick: () -> Unit, haloSize: Dp, modifier: Modifier =
     }
 }
 
+/** Right-to-left swipe asks to delete; the row springs back and disappears once the delete happens. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CaptureRow(capture: Capture, playing: Boolean, onPlay: () -> Unit, photoFile: (String) -> File) {
+private fun SwipeToDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) onDelete()
+            false
+        },
+    )
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            Box(
+                Modifier.fillMaxSize().padding(horizontal = 16.dp).background(MaterialTheme.colorScheme.errorContainer).padding(end = 20.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.SemiBold)
+            }
+        },
+    ) { content() }
+}
+
+@Composable
+private fun CaptureRow(
+    capture: Capture,
+    playing: Boolean,
+    progress: SttProgress?,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+    photoFile: (String) -> File,
+) {
     val isVoice = capture.kind == CaptureKind.VOICE
+    val deleteLabel = stringResource(R.string.delete)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .then(if (isVoice && capture.audioRelativePath != null) Modifier.clickable(onClick = onPlay) else Modifier)
+            .semantics(mergeDescendants = true) {
+                customActions = listOf(CustomAccessibilityAction(deleteLabel) { onDelete(); true })
+            }
+            .then(if (isVoice) Modifier.clickable(onClick = onOpen) else Modifier)
             .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -260,7 +322,11 @@ private fun CaptureRow(capture: Capture, playing: Boolean, onPlay: () -> Unit, p
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            val transcribing = isVoice && capture.transcript == null && capture.sttState == JobState.RUNNING
+            val now = if (transcribing) rememberTicker() else 0L
+            val res = LocalContext.current.resources
             val meta = buildList {
+                if (transcribing) add(transcribingDetail(res, progress?.percent, now - (progress?.startedAt ?: now)))
                 add(formatCapturedAt(capture.capturedAtMillis))
                 if (isVoice && !capture.transcript.isNullOrBlank()) add(formatDuration(capture.durationMillis ?: 0))
                 if (capture.placeLabel != null) add(capture.placeLabel)
@@ -276,6 +342,19 @@ private fun CaptureRow(capture: Capture, playing: Boolean, onPlay: () -> Unit, p
         }
         StatusChip(capture)
     }
+}
+
+/** The current time, refreshed every 30 seconds, for "12 min so far". */
+@Composable
+private fun rememberTicker(): Long {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            now = System.currentTimeMillis()
+        }
+    }
+    return now
 }
 
 @Composable
@@ -304,6 +383,7 @@ private fun StatusChip(capture: Capture) {
         capture.interrupted -> Triple(stringResource(R.string.status_interrupted), Voi2TxColors.Warn, Voi2TxColors.WarnSoft)
         capture.kind == CaptureKind.VOICE && capture.transcript == null -> when (capture.sttState) {
             JobState.RUNNING -> Triple(stringResource(R.string.status_transcribing), Voi2TxColors.Ok, Voi2TxColors.OkSoft)
+            JobState.CANCELED -> Triple(stringResource(R.string.status_not_transcribed), Voi2TxColors.Warn, Voi2TxColors.WarnSoft)
             JobState.FAILED_RETRYABLE, JobState.FAILED_PERMANENT ->
                 Triple(stringResource(R.string.status_stt_failed), Voi2TxColors.Warn, Voi2TxColors.WarnSoft)
             else -> Triple(stringResource(R.string.status_saved), Voi2TxColors.Ok, Voi2TxColors.OkSoft)
@@ -313,11 +393,14 @@ private fun StatusChip(capture: Capture) {
         capture.kind == CaptureKind.VOICE -> Triple(stringResource(R.string.status_transcribed), Voi2TxColors.Ok, Voi2TxColors.OkSoft)
         else -> Triple(stringResource(R.string.status_saved), Voi2TxColors.Ok, Voi2TxColors.OkSoft)
     }
-    Text(
-        label,
-        color = fg,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(bg).padding(horizontal = 8.dp, vertical = 3.dp),
-    )
+    val running = capture.kind == CaptureKind.VOICE && capture.transcript == null && capture.sttState == JobState.RUNNING
+    Row(
+        Modifier.clip(RoundedCornerShape(10.dp)).background(bg).padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        // A small spinner shows the work is moving.
+        if (running) CircularProgressIndicator(Modifier.size(10.dp), color = fg, strokeWidth = 1.5.dp)
+        Text(label, color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
 }

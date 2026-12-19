@@ -11,6 +11,12 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import com.jyhklam.voi2tx.domain.JobState
+import com.jyhklam.voi2tx.stt.SttProgress
+import org.junit.Assert.assertEquals
 import com.jyhklam.voi2tx.domain.Capture
 import com.jyhklam.voi2tx.domain.CaptureKind
 import com.jyhklam.voi2tx.domain.CaptureState
@@ -108,5 +114,50 @@ class HomeLayoutTest {
     @Test
     @Config(qualifiers = "w384dp-h832dp-night-xxhdpi")
     fun darkModeStaysUsable() = everyActionIsLabelledAndLargeEnough("home-dark")
-}
 
+    /** TalkBack users cannot swipe: the row offers "Delete" as an action. */
+    @Test
+    @Config(qualifiers = "w384dp-h832dp-xxhdpi")
+    fun aCaptureRowCanBeDeletedWithoutSwiping() {
+        val deleted = mutableListOf<String>()
+        compose.setContent {
+            Voi2TxTheme {
+                HomeScreen(sample, null, {}, {}, {}, {}, {}, {}, { File(it) }, inboxCount = 0, onOpenInbox = {}, onSwipeDelete = { deleted += it.id })
+            }
+        }
+        val node = compose.onNodeWithText("Call the bank about the card", useUnmergedTree = false)
+        val actions = node.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val delete = actions.single { it.label == "Delete" }
+        compose.runOnUiThread { delete.action() }
+        assertEquals(listOf("2"), deleted)
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h832dp-xxhdpi")
+    fun transcribingRowShowsProgressAndTime() {
+        compose.mainClock.autoAdvance = false
+        val running = sample[0].copy(sttState = JobState.RUNNING)
+        val progress = SttProgress("1", 40, System.currentTimeMillis() - 12 * 60_000L)
+        compose.setContent {
+            Voi2TxTheme {
+                HomeScreen(listOf(running), null, {}, {}, {}, {}, {}, {}, { File(it) }, inboxCount = 0, onOpenInbox = {}, progress = progress)
+            }
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithText("40% · 12 min so far", substring = true).assertExists()
+        compose.onNodeWithText("Transcribing").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h832dp-xxhdpi")
+    fun tappingAVoiceRowOpensIt() {
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            Voi2TxTheme {
+                HomeScreen(sample, null, {}, {}, {}, { opened += it.id }, {}, {}, { File(it) }, inboxCount = 0, onOpenInbox = {})
+            }
+        }
+        compose.onNodeWithText("Voice note · 0:42", substring = true).performClick()
+        assertEquals(listOf("1"), opened)
+    }
+}
