@@ -82,6 +82,11 @@ class AppContainer(context: Context) {
         processStartedAt = System.currentTimeMillis(),
         progress = transcriptionProgress,
     )
+    /** Deleting captures from Home, with Undo. */
+    val captureDeletion = com.jyhklam.voi2tx.data.CaptureDeletion(
+        database, storage, knowledge, tasks, workScheduler,
+        requestStop = transcription::requestStop, clearStop = transcription::clearStopRequest,
+    )
     val extraction = ExtractionService(database, knowledge, tasks, ProviderFactory { openProvider() }, workScheduler)
     val search = SearchIndex(database, models, llmEngine)
     val assistant = AssistantService(database, search, ProviderFactory { openProvider() })

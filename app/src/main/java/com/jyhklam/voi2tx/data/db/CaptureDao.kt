@@ -101,6 +101,31 @@ interface CaptureDao {
     @Query("UPDATE capture SET state = 'CANCELED', deletedAt = :now, revision = revision + 1 WHERE id = :id")
     suspend fun cancel(id: String, now: Long)
 
+    /** Hides a capture deleted by the person; its state is kept so Undo needs only to clear this. */
+    @Query("UPDATE capture SET deletedAt = :now, revision = revision + 1 WHERE id = :id AND deletedAt IS NULL")
+    suspend fun markDeleted(id: String, now: Long)
+
+    @Query("UPDATE capture SET deletedAt = NULL, revision = revision + 1 WHERE id = :id")
+    suspend fun restore(id: String)
+
+    @Query("SELECT * FROM job WHERE captureId = :captureId AND state IN ('WAITING', 'READY', 'RUNNING', 'FAILED_RETRYABLE', 'FAILED_PERMANENT')")
+    suspend fun unfinishedJobs(captureId: String): List<JobEntity>
+
+    @Query("UPDATE job SET state = :state, leaseUntil = NULL, updatedAt = :now WHERE id = :id")
+    suspend fun setJobState(id: String, state: String, now: Long)
+
+    /** Files of deleted captures, deleted at or before [cutoff], still on the phone. Excludes discarded recordings (already removed). */
+    @Query(
+        """
+        SELECT a.* FROM media_asset a JOIN capture c ON c.id = a.captureId
+        WHERE c.deletedAt IS NOT NULL AND c.deletedAt <= :cutoff AND a.removedAt IS NULL
+        """,
+    )
+    suspend fun deletedAssets(cutoff: Long): List<MediaAssetEntity>
+
+    @Query("UPDATE media_asset SET status = 'REMOVED', removedAt = :now WHERE id = :assetId AND removedAt IS NULL")
+    suspend fun markAssetRemoved(assetId: String, now: Long): Int
+
     @Query("UPDATE media_asset SET status = 'REMOVED', removedAt = :now WHERE captureId = :captureId")
     suspend fun markAssetsRemoved(captureId: String, now: Long)
 

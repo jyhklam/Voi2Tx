@@ -40,6 +40,8 @@ class Voi2TxApp : Application() {
             // Installed models are checked (not re-downloaded); interrupted downloads resume; queued recordings run.
             // Recordings past their retention period are removed (never transcripts or notes).
             runCatching { container.retention.sweep() }
+            // Captures deleted just before the app was closed: their Undo time is over, so their files go now.
+            runCatching { container.captureDeletion.purgeFiles() }
             runCatching {
                 container.models.reconcile(container.preferences.wifiOnly.value)
                 container.workScheduler.processQueue()
