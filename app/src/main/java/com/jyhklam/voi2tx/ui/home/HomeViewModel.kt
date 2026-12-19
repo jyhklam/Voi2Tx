@@ -195,14 +195,11 @@ class HomeViewModel(
         viewModelScope.launch { then(deletion.linkedCounts(captureId)) }
     }
 
-    /** Deletes at once; the files go when the Undo time is over (unless Undo is pressed first). */
+    /** Deletes at once; [CaptureDeletion] removes the files when the Undo time is over (unless Undo is pressed first). */
     fun delete(captureId: String, alsoLinked: Boolean, then: (Deletion) -> Unit) {
         if (_player.value?.captureId == captureId || _playingId.value == captureId) stopPlayback()
         viewModelScope.launch {
-            val d = deletion.delete(captureId, alsoLinked)
-            then(d)
-            delay(CaptureDeletion.UNDO_WINDOW_MILLIS + 500)
-            runCatching { deletion.purgeFiles() }
+            then(deletion.delete(captureId, alsoLinked))
         }
     }
 

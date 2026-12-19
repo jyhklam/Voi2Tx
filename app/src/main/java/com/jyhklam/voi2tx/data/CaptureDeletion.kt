@@ -39,6 +39,8 @@ class CaptureDeletion(
     /** Forgets that stop again, on Undo. */
     private val clearStop: (String) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Runs work after a delay, outside any screen, so leaving the app does not cancel it. */
+    private val later: (delayMillis: Long, work: suspend () -> Unit) -> Unit = { _, _ -> },
 ) {
     private val dao = db.captureDao()
 
@@ -64,6 +66,8 @@ class CaptureDeletion(
                 knowledge.lastActivityId?.let { history += it }
             }
         }
+        // Files and words go once the Undo time is over, even if the person has left the app by then.
+        later(UNDO_WINDOW_MILLIS + 500) { purgeFiles() }
         return Deletion(captureId, jobStates, history, now)
     }
 
@@ -81,8 +85,17 @@ class CaptureDeletion(
         if (deletion.jobStates.isNotEmpty()) scheduler.processQueue()
     }
 
-    /** Removes the files of captures deleted at least [UNDO_WINDOW_MILLIS] before [now]. Returns how many files went. */
+    /**
+     * Removes the files of captures deleted at least [UNDO_WINDOW_MILLIS] before [now], and their words (transcripts,
+     * typed text) once no live note or task uses them. Returns how many files went.
+     */
     suspend fun purgeFiles(now: Long = clock()): Int {
+        for (id in dao.deletedWithWords(now - UNDO_WINDOW_MILLIS)) {
+            db.withTransaction {
+                dao.deleteTranscripts(id)
+                dao.clearSourceText(id)
+            }
+        }
         var removed = 0
         for (asset in dao.deletedAssets(now - UNDO_WINDOW_MILLIS)) {
             if (dao.markAssetRemoved(asset.id, now) == 0) continue

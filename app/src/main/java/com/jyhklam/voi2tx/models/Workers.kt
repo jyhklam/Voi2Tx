@@ -142,6 +142,7 @@ class MaintenanceWorker(context: Context, params: WorkerParameters) : CoroutineW
     override suspend fun doWork(): Result {
         val container = (applicationContext as Voi2TxApp).container
         runCatching { container.retention.sweep() }
+        runCatching { container.captureDeletion.purgeFiles() }
         return Result.success()
     }
 

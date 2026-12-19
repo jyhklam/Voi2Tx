@@ -57,6 +57,8 @@ class TranscriptionService(
 ) {
     /** Recordings the person asked to stop (or deleted) while they were being transcribed. */
     private val stopRequests: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /** Recordings queued again by the person: their "time so far" starts over. */
+    private val restarted: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     private val jobs = db.processingDao()
     private val modelDao = db.modelDao()
@@ -94,6 +96,7 @@ class TranscriptionService(
     /** "Transcribe" after a stop or a failure: queues the recording again; finished pieces are reused. */
     suspend fun transcribeAgain(captureId: String) {
         stopRequests -= captureId
+        restarted += captureId
         if (jobs.requeue(captureId, JobKind.TRANSCRIBE.name, clock()) > 0) scheduler.processQueue()
     }
 
@@ -169,6 +172,10 @@ class TranscriptionService(
         // Pieces already transcribed by an earlier run of this job (same model, language and audio) are reused.
         val checkpoint = Checkpoint.load(checkpointFile(captureId), active, language(), audio.length())
             ?: Checkpoint(active.modelId, active.version, language(), audio.length(), startedAt = clock()).also { it.save(checkpointFile(captureId)) }
+        if (restarted.remove(captureId)) {
+            checkpoint.startedAt = clock()
+            checkpoint.save(checkpointFile(captureId))
+        }
         val stopped = { isStopped() || captureId in stopRequests }
         progress.set(SttProgress(captureId, null, checkpoint.startedAt))
         val report = { percent: Int ->
@@ -301,7 +308,7 @@ class TranscriptionService(
         val audioBytes: Long,
         var chunksDone: Int = 0,
         /** When this recording's transcription first started, for "12 min so far". */
-        val startedAt: Long = 0,
+        var startedAt: Long = 0,
         var detected: String? = null,
         val texts: MutableList<String> = mutableListOf(),
         val segments: JSONArray = JSONArray(),

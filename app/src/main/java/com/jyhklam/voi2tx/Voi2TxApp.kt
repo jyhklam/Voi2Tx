@@ -42,6 +42,9 @@ class Voi2TxApp : Application() {
             runCatching { container.retention.sweep() }
             // Captures deleted just before the app was closed: their Undo time is over, so their files go now.
             runCatching { container.captureDeletion.purgeFiles() }
+            // ...and those deleted in the last few seconds, once their Undo time is over.
+            kotlinx.coroutines.delay(com.jyhklam.voi2tx.data.CaptureDeletion.UNDO_WINDOW_MILLIS + 500)
+            runCatching { container.captureDeletion.purgeFiles() }
             runCatching {
                 container.models.reconcile(container.preferences.wifiOnly.value)
                 container.workScheduler.processQueue()

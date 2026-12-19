@@ -59,6 +59,7 @@ class CaptureRepository(
                 audioRemovedAt = row.audioRemovedAt,
                 audioExpiresAt = row.audioExpiresAt,
                 audioProtected = row.audioProtected,
+                deleted = row.deletedAt != null,
                 interrupted = row.interrupted,
                 photoPaths = row.photoPaths?.split('|')?.filter { it.isNotEmpty() }.orEmpty(),
                 placeLabel = row.placeLabel ?: if (row.placeLatitude != null && row.placeLongitude != null) {

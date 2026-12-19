@@ -1,6 +1,7 @@
 package com.jyhklam.voi2tx
 
 import android.content.Context
+import kotlinx.coroutines.launch
 import com.jyhklam.voi2tx.ai.AssistantService
 import com.jyhklam.voi2tx.ai.ExtractionService
 import com.jyhklam.voi2tx.ai.LlamaEngine
@@ -41,6 +42,9 @@ import java.io.File
 
 /** Hand-written dependency wiring (a DI framework is optional per the architecture). */
 class AppContainer(context: Context) {
+    /** Work that must outlive a screen, such as removing a deleted recording's files after the Undo time. */
+    val backgroundScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
     private val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
     val versionName: String = packageInfo.versionName ?: "?"
     @Suppress("DEPRECATION")
@@ -86,6 +90,12 @@ class AppContainer(context: Context) {
     val captureDeletion = com.jyhklam.voi2tx.data.CaptureDeletion(
         database, storage, knowledge, tasks, workScheduler,
         requestStop = transcription::requestStop, clearStop = transcription::clearStopRequest,
+        later = { delayMillis, work ->
+            backgroundScope.launch {
+                kotlinx.coroutines.delay(delayMillis)
+                runCatching { work() }
+            }
+        },
     )
     val extraction = ExtractionService(database, knowledge, tasks, ProviderFactory { openProvider() }, workScheduler)
     val search = SearchIndex(database, models, llmEngine)

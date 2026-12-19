@@ -186,6 +186,7 @@
     <string name="share">Share</string>
     <string name="copied">Copied</string>
     <string name="deleted">Deleted</string>
+    <string name="source_deleted">The original recording or note was deleted.</string>
     <string name="delete_capture_title">Delete this capture?</string>
     <string name="delete_capture_body">It is removed from your phone after a few seconds. You can undo right after deleting.</string>
     <string name="delete_also_linked">Also delete %1$s made from it</string>

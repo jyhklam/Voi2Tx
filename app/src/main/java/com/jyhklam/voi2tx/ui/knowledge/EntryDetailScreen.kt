@@ -150,8 +150,10 @@ fun EntryDetailScreen(
             source?.let { capture ->
                 item {
                     Block(stringResource(R.string.source)) {
-                        when (capture.kind) {
-                            CaptureKind.VOICE -> {
+                        when {
+                            // Deleted from Home: its recording and transcript are no longer shown.
+                            capture.deleted -> Text(stringResource(R.string.source_deleted), style = MaterialTheme.typography.bodySmall)
+                            capture.kind == CaptureKind.VOICE -> {
                                 OutlinedButton(onClick = { onPlay(capture) }, enabled = capture.audioRelativePath != null) {
                                     Icon(
                                         painterResource(if (playingId == capture.id) R.drawable.ic_stop else R.drawable.ic_play),
@@ -163,13 +165,13 @@ fun EntryDetailScreen(
                                 TranscriptBlock(capture)
                                 AudioRetention(capture, ops)
                             }
-                            CaptureKind.TEXT -> Text(stringResource(R.string.source_typed), style = MaterialTheme.typography.bodySmall)
-                            CaptureKind.PHOTO -> Text(stringResource(R.string.source_photo), style = MaterialTheme.typography.bodySmall)
+                            capture.kind == CaptureKind.TEXT -> Text(stringResource(R.string.source_typed), style = MaterialTheme.typography.bodySmall)
+                            else -> Text(stringResource(R.string.source_photo), style = MaterialTheme.typography.bodySmall)
                         }
                         val extras = buildList {
                             add(formatCapturedAt(capture.capturedAtMillis))
                             capture.placeLabel?.let { add(it) }
-                            if (capture.photoPaths.isNotEmpty()) add("+" + capture.photoPaths.size + " " + stringResource(R.string.photo).lowercase())
+                            if (!capture.deleted && capture.photoPaths.isNotEmpty()) add("+" + capture.photoPaths.size + " " + stringResource(R.string.photo).lowercase())
                         }
                         Text(extras.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

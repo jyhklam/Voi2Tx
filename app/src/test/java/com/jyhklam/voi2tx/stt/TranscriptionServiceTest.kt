@@ -296,6 +296,56 @@ class TranscriptionServiceTest {
         assertNull(progress.current.value)
     }
 
+    /** Swiping a recording away while it is being transcribed: the run stops and ends cancelled; Undo finishes it from the saved pieces. */
+    @Test
+    fun deletingDuringARunCancelsItAndUndoFinishesFromSavedPieces() = runBlocking {
+        installModel()
+        val service = TranscriptionService(db, storage, models, engine, FakeDecoder(seconds = 700), knowledge, scheduler, language = { language }, clock = { now })
+        val noAlarms = object : com.jyhklam.voi2tx.data.ReminderScheduler {
+            override fun schedule(reminderId: String, version: Int, atMillis: Long) = Unit
+            override fun cancel(reminderId: String) = Unit
+        }
+        val tasks = com.jyhklam.voi2tx.data.TaskRepository(db, knowledge, noAlarms, clock = { now })
+        val deletion = com.jyhklam.voi2tx.data.CaptureDeletion(
+            db, storage, knowledge, tasks, scheduler, requestStop = service::requestStop, clearStop = service::clearStopRequest,
+            clock = { now }, later = { _, _ -> },
+        )
+        val id = record()
+        val before = engine.languages.size
+        var d: com.jyhklam.voi2tx.data.Deletion? = null
+        service.runPending({
+            if (d == null && engine.languages.size - before >= 1) d = runBlocking { deletion.delete(id, alsoLinked = false) }
+            false
+        })
+        assertEquals(JobState.CANCELED.name, job(id, JobKind.TRANSCRIBE).state)
+        assertNull(db.modelDao().originalTranscript(id))
+        assertTrue(File(storage.dir(StorageRoot.DOWNLOADS), "staging/transcription/$id.json").isFile)
+        deletion.undo(d!!)
+        assertEquals(1, service.runPending({ false }))
+        assertEquals(3, engine.languages.size - before)
+    }
+
+    /** "Time so far" after pressing Transcribe again counts from the restart, not from days ago. */
+    @Test
+    fun transcribeAgainRestartsTheClock() = runBlocking {
+        installModel()
+        val seen = mutableListOf<SttProgress?>()
+        val progress = object : TranscriptionProgress() {
+            override fun set(p: SttProgress?) { seen += p; super.set(p) }
+        }
+        val service = TranscriptionService(db, storage, models, engine, FakeDecoder(seconds = 700), knowledge, scheduler, language = { language }, clock = { now }, progress = progress)
+        val id = record()
+        val before = engine.languages.size
+        service.runPending({ if (engine.languages.size - before >= 1) service.requestStop(id); false })
+        service.stop(id)
+        now += 86_400_000L
+        val restartedAt = now
+        seen.clear()
+        service.transcribeAgain(id)
+        service.runPending({ false })
+        assertTrue(seen.filterNotNull().all { it.startedAt == restartedAt })
+    }
+
     @Test
     fun missingAudioFailsPermanentlyWithoutRetrying() = runBlocking {
         installModel()

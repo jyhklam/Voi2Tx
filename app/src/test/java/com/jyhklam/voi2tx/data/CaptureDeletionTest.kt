@@ -57,9 +57,18 @@ class CaptureDeletionTest {
         deletion = newDeletion()
     }
 
+    private val later = mutableListOf<Pair<Long, suspend () -> Unit>>()
+
     private fun newDeletion() = CaptureDeletion(
         db, storage, knowledge, tasks, scheduler,
         requestStop = { stopped += it }, clearStop = { stopped -= it }, clock = { now },
+        later = { delay, work -> later += delay to work },
+    )
+
+    private suspend fun addTranscript(id: String, text: String) = db.modelDao().insertTranscript(
+        com.jyhklam.voi2tx.data.db.TranscriptEntity(
+            java.util.UUID.randomUUID().toString(), id, 1, text, "en", null, "ORIGINAL", "test", "tiny", "1", now,
+        ),
     )
 
     @After
@@ -174,5 +183,51 @@ class CaptureDeletionTest {
         assertFalse(listed(id))
         assertEquals(1, deletion.purgeFiles(d.at + CaptureDeletion.UNDO_WINDOW_MILLIS))
         assertFalse(photo.exists())
+    }
+
+    /** Notes made from a deleted recording must know it is gone, so they stop showing its transcript and audio. */
+    @Test
+    fun aDeletedCaptureIsMarkedDeletedWhereNotesLookItUp() = runBlocking {
+        val id = record()
+        assertFalse(captures.observeCapture(id).first()!!.deleted)
+        val d = deletion.delete(id, alsoLinked = false)
+        assertTrue(captures.observeCapture(id).first()!!.deleted)
+        deletion.undo(d)
+        assertFalse(captures.observeCapture(id).first()!!.deleted)
+    }
+
+    @Test
+    fun purgeRemovesTheTextOfADeletedCaptureNothingUses() = runBlocking {
+        val voice = record()
+        addTranscript(voice, "my private thoughts")
+        val typed = captures.saveText("my typed secret")
+        val a = deletion.delete(voice, alsoLinked = false)
+        deletion.delete(typed, alsoLinked = false)
+        deletion.purgeFiles(a.at + CaptureDeletion.UNDO_WINDOW_MILLIS)
+        assertNull(db.modelDao().latestTranscript(voice))
+        assertNull(db.captureDao().capture(typed)!!.sourceText)
+    }
+
+    @Test
+    fun purgeKeepsTheTranscriptWhileANoteStillUsesIt() = runBlocking {
+        val id = record()
+        addTranscript(id, "buy seeds")
+        knowledge.createEntry(EntryType.NOTE, "Buy seeds", emptyList(), captureId = id)
+        val d = deletion.delete(id, alsoLinked = false)
+        deletion.purgeFiles(d.at + CaptureDeletion.UNDO_WINDOW_MILLIS)
+        assertNotNull(db.modelDao().latestTranscript(id))
+    }
+
+    /** Leaving the app right after a swipe must not leave a deleted recording's audio on the phone. */
+    @Test
+    fun deleteSchedulesThePurgeForAfterTheUndoWindow() = runBlocking {
+        val id = record()
+        val audio = captures.audioFile(id)!!
+        deletion.delete(id, alsoLinked = false)
+        val (delay, work) = later.single()
+        assertTrue(delay > CaptureDeletion.UNDO_WINDOW_MILLIS)
+        now += delay
+        work()
+        assertFalse(audio.exists())
     }
 }

@@ -42,4 +42,6 @@ data class Capture(
     val audioExpiresAt: Long? = null,
     /** The person chose to keep this recording. */
     val audioProtected: Boolean = false,
+    /** Deleted from Home: notes made from it no longer show its transcript or audio. */
+    val deleted: Boolean = false,
 )

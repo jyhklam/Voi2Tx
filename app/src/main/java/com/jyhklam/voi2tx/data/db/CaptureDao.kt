@@ -29,6 +29,8 @@ data class CaptureWithAudio(
     val transcript: String?,
     /** State of the speech-to-text job, for voice captures. */
     val sttState: String?,
+    /** Set when the person deleted it from Home. */
+    val deletedAt: Long? = null,
 )
 
 data class JobCount(val kind: String, val state: String, val count: Int)
@@ -58,7 +60,8 @@ interface CaptureDao {
                (SELECT group_concat(p.path, '|') FROM media_asset p WHERE p.captureId = c.id AND p.kind = 'PHOTO' AND p.removedAt IS NULL) AS photoPaths,
                l.label AS placeLabel, l.latitude AS placeLatitude, l.longitude AS placeLongitude,
                (SELECT t.text FROM transcript t WHERE t.captureId = c.id ORDER BY t.version DESC LIMIT 1) AS transcript,
-               (SELECT j.state FROM job j WHERE j.captureId = c.id AND j.kind = 'TRANSCRIBE' ORDER BY j.createdAt DESC LIMIT 1) AS sttState
+               (SELECT j.state FROM job j WHERE j.captureId = c.id AND j.kind = 'TRANSCRIBE' ORDER BY j.createdAt DESC LIMIT 1) AS sttState,
+               c.deletedAt
         FROM capture c
         LEFT JOIN location l ON l.id = (SELECT l2.id FROM location l2 WHERE l2.captureId = c.id ORDER BY l2.timestamp DESC LIMIT 1)
         WHERE c.deletedAt IS NULL AND c.state != 'CANCELED'
@@ -78,7 +81,8 @@ interface CaptureDao {
                (SELECT group_concat(p.path, '|') FROM media_asset p WHERE p.captureId = c.id AND p.kind = 'PHOTO' AND p.removedAt IS NULL) AS photoPaths,
                l.label AS placeLabel, l.latitude AS placeLatitude, l.longitude AS placeLongitude,
                (SELECT t.text FROM transcript t WHERE t.captureId = c.id ORDER BY t.version DESC LIMIT 1) AS transcript,
-               (SELECT j.state FROM job j WHERE j.captureId = c.id AND j.kind = 'TRANSCRIBE' ORDER BY j.createdAt DESC LIMIT 1) AS sttState
+               (SELECT j.state FROM job j WHERE j.captureId = c.id AND j.kind = 'TRANSCRIBE' ORDER BY j.createdAt DESC LIMIT 1) AS sttState,
+               c.deletedAt
         FROM capture c
         LEFT JOIN location l ON l.id = (SELECT l2.id FROM location l2 WHERE l2.captureId = c.id ORDER BY l2.timestamp DESC LIMIT 1)
         WHERE c.id = :id
@@ -122,6 +126,23 @@ interface CaptureDao {
         """,
     )
     suspend fun deletedAssets(cutoff: Long): List<MediaAssetEntity>
+
+    /** Deleted captures, past [cutoff], whose words are still stored and that no live note or task uses. */
+    @Query(
+        """
+        SELECT c.id FROM capture c
+        WHERE c.deletedAt IS NOT NULL AND c.deletedAt <= :cutoff
+          AND NOT EXISTS (SELECT 1 FROM entry e WHERE e.captureId = c.id AND e.deletedAt IS NULL)
+          AND (c.sourceText IS NOT NULL OR EXISTS (SELECT 1 FROM transcript t WHERE t.captureId = c.id))
+        """,
+    )
+    suspend fun deletedWithWords(cutoff: Long): List<String>
+
+    @Query("DELETE FROM transcript WHERE captureId = :captureId")
+    suspend fun deleteTranscripts(captureId: String)
+
+    @Query("UPDATE capture SET sourceText = NULL, revision = revision + 1 WHERE id = :captureId")
+    suspend fun clearSourceText(captureId: String)
 
     @Query("UPDATE media_asset SET status = 'REMOVED', removedAt = :now WHERE id = :assetId AND removedAt IS NULL")
     suspend fun markAssetRemoved(assetId: String, now: Long): Int
