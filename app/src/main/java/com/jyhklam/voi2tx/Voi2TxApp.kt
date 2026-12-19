@@ -21,6 +21,8 @@ class Voi2TxApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // Saves where a crash happened (no messages), so Settings → Diagnostics can show it.
+        container.crashLog.install()
         // Optional local diagnostics; everything stays off (nothing written) until switched on in Settings.
         com.jyhklam.voi2tx.diagnostics.Monitor.sink = container.diagnostics
         appScope.launch {

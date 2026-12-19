@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.4
+
+### Added
+- **Crash details.** When Voi2Tx crashes, it now saves where in its code the error happened (never what you said or typed). Settings → Diagnostics shows the latest one under "Why the app last closed", with "Copy crash details" to paste it to whoever is helping you. The last three are kept, and the diagnostics report includes them.
+
+### Fixed
+- "Why the app last closed" said "while open" when the app was really in the background with its transcription or recording notification showing. It now says "while on screen", "in the background, notification showing" or "in the background".
+
 ## 1.0.3
 
 ### Fixed

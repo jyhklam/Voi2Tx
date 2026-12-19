@@ -19,7 +19,11 @@ class DiagnosticsReport(
     private val device: DeviceFacts,
     private val clock: () -> Long = System::currentTimeMillis,
     private val exits: () -> List<LastExit> = { emptyList() },
+    private val crashes: () -> List<CrashRecord> = { emptyList() },
 ) {
+    /** The last few crashes the app saved itself, newest first. */
+    fun crashes(): List<CrashRecord> = runCatching(crashes).getOrDefault(emptyList())
+
     /** The last few times Android closed the app, newest first; empty when the phone keeps no record. */
     fun lastExits(): List<LastExit> = runCatching(exits).getOrDefault(emptyList())
 
@@ -36,6 +40,7 @@ class DiagnosticsReport(
             .put("benchmarks", JSONArray(benchmarks.map { it.toJson() }))
             .put("savedBenchmarks", JSONArray(savedBenchmarks()))
             .put("lastExits", JSONArray(lastExits().map(::exitJson)))
+            .put("crashes", JSONArray(crashes().map { c -> JSONObject().put("at", c.at).put("lines", JSONArray(c.lines.map(CrashLog::clean))) }))
         val categories = JSONObject()
         DiagCategory.entries.forEach { c -> categories.put(c.name, JSONArray(diagnostics.lines(c).mapNotNull(::sanitize))) }
         json.put("collected", categories)
@@ -43,7 +48,7 @@ class DiagnosticsReport(
     }
 
     private fun exitJson(e: LastExit) = JSONObject()
-        .put("cause", e.cause.name).put("at", e.at).put("whileOpen", e.whileOpen)
+        .put("cause", e.cause.name).put("at", e.at).put("place", e.place.name)
         .put("memoryMb", e.memoryMb ?: JSONObject.NULL).put("detail", e.detail?.let(LastExits::cleanDetail) ?: JSONObject.NULL)
 
     private fun savedBenchmarks(): List<JSONObject> = diagnostics.benchmarkDir().listFiles().orEmpty()

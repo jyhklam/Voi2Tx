@@ -36,11 +36,12 @@ class LastExitTest {
         val e = LastExits.of(ApplicationExitInfo.REASON_LOW_MEMORY, 1_000L, ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE, 600 * 1024L, "low memory: kill")
         assertEquals(ExitCause.LOW_MEMORY, e.cause)
         assertEquals(1_000L, e.at)
-        assertTrue(e.whileOpen)
+        assertEquals(ExitPlace.BACKGROUND_WORK, e.place)
         assertEquals(600, e.memoryMb)
         assertEquals("low memory: kill", e.detail)
         val cached = LastExits.of(ApplicationExitInfo.REASON_SIGNALED, 1L, ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED, 0L, null)
-        assertFalse(cached.whileOpen)
+        assertEquals(ExitPlace.BACKGROUND, cached.place)
+        assertEquals(ExitPlace.ON_SCREEN, LastExits.of(4, 1L, ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND, 0L, null).place)
         assertNull(cached.memoryMb)
         assertNull(cached.detail)
     }
@@ -49,13 +50,13 @@ class LastExitTest {
     fun theReportSaysWhyTheAppClosedWithoutPersonalText() {
         val dir = Files.createTempDirectory("diag").toFile()
         val diagnostics = Diagnostics(com.jyhklam.voi2tx.data.StorageRoots(File(dir, "files")).also { it.ensureCreated() }, { DiagSettings() })
-        val exits = listOf(LastExit(ExitCause.LOW_MEMORY, 5L, true, 700, "stop because Rose Street secret note"))
+        val exits = listOf(LastExit(ExitCause.LOW_MEMORY, 5L, ExitPlace.ON_SCREEN, 700, "stop because Rose Street secret note"))
         val report = DiagnosticsReport(diagnostics, { DiagSettings() }, DeviceFacts(34, listOf("arm64-v8a"), "1.0.3"), clock = { 9L }, exits = { exits })
         val text = ByteArrayOutputStream().also { report.write(it) }.toString()
         val first = JSONObject(text).getJSONArray("lastExits").getJSONObject(0)
         assertEquals("LOW_MEMORY", first.getString("cause"))
         assertEquals(5L, first.getLong("at"))
-        assertTrue(first.getBoolean("whileOpen"))
+        assertEquals("ON_SCREEN", first.getString("place"))
         assertEquals(700, first.getInt("memoryMb"))
         assertTrue(first.getString("detail").startsWith("stop because"))
         assertFalse(text.contains("Rose Street"))
@@ -65,8 +66,8 @@ class LastExitTest {
     @Test
     fun theScreenLineSaysWhatHappenedInPlainWords() {
         val res = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().resources
-        val line = com.jyhklam.voi2tx.ui.security.exitLine(res, LastExit(ExitCause.LOW_MEMORY, 0L, false, 812, null))
+        val line = com.jyhklam.voi2tx.ui.security.exitLine(res, LastExit(ExitCause.LOW_MEMORY, 0L, ExitPlace.BACKGROUND_WORK, 812, null))
         assertTrue(line, line.startsWith("Closed by the phone to free memory · "))
-        assertTrue(line, line.endsWith(" · in the background · using 812 MB"))
+        assertTrue(line, line.endsWith(" · in the background, notification showing · using 812 MB"))
     }
 }

@@ -53,7 +53,9 @@ import com.jyhklam.voi2tx.diagnostics.Benchmark
 import com.jyhklam.voi2tx.diagnostics.DiagCategory
 import com.jyhklam.voi2tx.diagnostics.Diagnostics
 import com.jyhklam.voi2tx.diagnostics.DiagnosticsReport
+import com.jyhklam.voi2tx.diagnostics.CrashRecord
 import com.jyhklam.voi2tx.diagnostics.ExitCause
+import com.jyhklam.voi2tx.diagnostics.ExitPlace
 import com.jyhklam.voi2tx.diagnostics.LastExit
 import com.jyhklam.voi2tx.ui.common.formatCapturedAt
 import com.jyhklam.voi2tx.diagnostics.LogLevel
@@ -86,7 +88,11 @@ fun DiagnosticsScreen(
     var running by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var exits by remember { mutableStateOf<List<LastExit>>(emptyList()) }
-    LaunchedEffect(Unit) { exits = withContext(Dispatchers.IO) { report.lastExits() } }
+    var crashes by remember { mutableStateOf<List<CrashRecord>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        exits = withContext(Dispatchers.IO) { report.lastExits() }
+        crashes = withContext(Dispatchers.IO) { report.crashes() }
+    }
 
     LaunchedEffect(refresh, settings) { sizes = withContext(Dispatchers.IO) { diagnostics.sizes() } }
     BackHandler(onBack = onBack)
@@ -120,6 +126,20 @@ fun DiagnosticsScreen(
                     Text(stringResource(R.string.diag_last_closed_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 exits.take(3).forEach { e -> Text(exitLine(context.resources, e), style = MaterialTheme.typography.bodySmall) }
+                crashes.firstOrNull()?.let { c ->
+                    HorizontalDivider()
+                    Text(stringResource(R.string.diag_crash_details), fontWeight = FontWeight.SemiBold)
+                    Text(crashSummary(c), style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(
+                        onClick = {
+                            val text = crashes.joinToString("\n\n") { r -> (listOf(formatCapturedAt(r.at)) + r.lines).joinToString("\n") }
+                            context.getSystemService(android.content.ClipboardManager::class.java)
+                                ?.setPrimaryClip(android.content.ClipData.newPlainText("Voi2Tx crash", text))
+                            message = context.getString(R.string.diag_crash_copied)
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) { Text(stringResource(R.string.diag_crash_copy)) }
+                }
             }
             Card {
                 Text(stringResource(R.string.diag_categories), fontWeight = FontWeight.SemiBold)
@@ -226,6 +246,12 @@ private fun SwitchRow(label: String, checked: Boolean, enabled: Boolean = true, 
     }
 }
 
+/** When, the error type, and the first place in Voi2Tx's own code it went through. */
+internal fun crashSummary(c: CrashRecord): String {
+    val ours = c.lines.firstOrNull { it.startsWith("at com.jyhklam.") } ?: c.lines.getOrNull(1).orEmpty()
+    return listOf(formatCapturedAt(c.at), c.lines.firstOrNull().orEmpty().substringAfterLast('.'), ours.removePrefix("at com.jyhklam.voi2tx.")).filter { it.isNotBlank() }.joinToString(" · ")
+}
+
 internal fun exitLine(res: android.content.res.Resources, e: LastExit): String {
     val cause = res.getString(
         when (e.cause) {
@@ -239,7 +265,13 @@ internal fun exitLine(res: android.content.res.Resources, e: LastExit): String {
             ExitCause.OTHER -> R.string.exit_other
         },
     )
-    val parts = mutableListOf(cause, formatCapturedAt(e.at), res.getString(if (e.whileOpen) R.string.exit_while_open else R.string.exit_in_background))
+    val parts = mutableListOf(cause, formatCapturedAt(e.at), res.getString(
+            when (e.place) {
+                ExitPlace.ON_SCREEN -> R.string.exit_on_screen
+                ExitPlace.BACKGROUND_WORK -> R.string.exit_background_work
+                ExitPlace.BACKGROUND -> R.string.exit_in_background
+            },
+        ))
     e.memoryMb?.let { parts += res.getString(R.string.exit_memory, it) }
     return parts.joinToString(" · ")
 }

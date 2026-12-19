@@ -8,8 +8,11 @@ import android.os.Build
 /** Why Android last closed the app, in plain terms. */
 enum class ExitCause { LOW_MEMORY, CRASH, NOT_RESPONDING, STOPPED_BY_SYSTEM, STOPPED_BY_PERSON, UPDATED, CLOSED_NORMALLY, OTHER }
 
+/** Where the app was: on screen, in the background with a notification (transcribing, recording), or just in the background. */
+enum class ExitPlace { ON_SCREEN, BACKGROUND_WORK, BACKGROUND }
+
 /** One time the app closed, as Android recorded it. [detail] holds only lowercase system words. */
-data class LastExit(val cause: ExitCause, val at: Long, val whileOpen: Boolean, val memoryMb: Int?, val detail: String?)
+data class LastExit(val cause: ExitCause, val at: Long, val place: ExitPlace, val memoryMb: Int?, val detail: String?)
 
 /** Reads the last few closes from Android (Android 11 and later; earlier phones keep no record). */
 object LastExits {
@@ -29,7 +32,12 @@ object LastExits {
     fun of(reason: Int, at: Long, importance: Int, pssKb: Long, description: String?): LastExit = LastExit(
         cause = cause(reason),
         at = at,
-        whileOpen = importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE,
+        place = when {
+            importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND -> ExitPlace.ON_SCREEN
+            importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE -> ExitPlace.BACKGROUND_WORK
+            importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE -> ExitPlace.ON_SCREEN
+            else -> ExitPlace.BACKGROUND
+        },
         memoryMb = (pssKb / 1024).toInt().takeIf { it > 0 },
         detail = description?.let(::cleanDetail),
     )

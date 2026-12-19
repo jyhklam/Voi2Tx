@@ -132,12 +132,16 @@ class AppContainer(context: Context) {
         lockAfterMillis = { preferences.lockAfterSeconds.value * 1000L },
     )
 
+    /** The last few crashes, kept on the phone (code locations only) so their cause can be found. */
+    val crashLog = com.jyhklam.voi2tx.diagnostics.CrashLog(java.io.File(context.filesDir, "crashes"))
+
     /** One local language model in memory at a time: sorting and the assistant take turns. */
     private val localModelLock = Mutex()
     val diagnosticsReport = com.jyhklam.voi2tx.diagnostics.DiagnosticsReport(
         diagnostics, settings = { preferences.diagnostics.value },
         device = com.jyhklam.voi2tx.diagnostics.DeviceFacts(android.os.Build.VERSION.SDK_INT, android.os.Build.SUPPORTED_ABIS.toList(), versionName),
         exits = { com.jyhklam.voi2tx.diagnostics.LastExits.read(context) },
+        crashes = { crashLog.recent() },
     )
     val benchmark = com.jyhklam.voi2tx.diagnostics.Benchmark(
         stt = {
