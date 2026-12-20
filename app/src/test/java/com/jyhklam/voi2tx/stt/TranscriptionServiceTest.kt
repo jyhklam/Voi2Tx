@@ -74,6 +74,35 @@ class TranscriptionServiceTest {
         return id
     }
 
+    private suspend fun recordMeeting(): String {
+        val (id, file) = captures.beginVoiceCapture(meeting = com.jyhklam.voi2tx.data.NewMeeting(com.jyhklam.voi2tx.domain.MeetingType.MEETING, null))
+        file.writeBytes(ByteArray(4_000) { 1 })
+        captures.finishVoiceCapture(id, durationMillis = 2_000)
+        return id
+    }
+
+    @Test
+    fun aTranscribedMeetingIsNotSortedByTheAi() = runBlocking {
+        installModel()
+        val meeting = recordMeeting()
+        val note = record()
+        stt.runPending({ false })
+        assertEquals(JobState.SUCCEEDED.name, job(meeting, JobKind.TRANSCRIBE).state)
+        assertTrue(db.captureDao().jobsFor(meeting).none { it.kind == JobKind.EXTRACT.name })
+        assertEquals(JobState.WAITING.name, job(note, JobKind.EXTRACT).state)
+    }
+
+    @Test
+    fun aLongMeetingKeepsMoreThanAQuickNote() = runBlocking {
+        installModel()
+        engine.text = "a".repeat(150_000)
+        val meeting = recordMeeting()
+        val note = record()
+        stt.runPending({ false })
+        assertEquals(150_000, stt.observeTranscripts(meeting).first().single().text.length)
+        assertEquals(TranscriptionService.MAX_TEXT, stt.observeTranscripts(note).first().single().text.length)
+    }
+
     private suspend fun installModel() {
         models.requestDownload("tiny", "1", true)
         assertEquals(DownloadOutcome.Done, models.runDownload("tiny", "1") { false })

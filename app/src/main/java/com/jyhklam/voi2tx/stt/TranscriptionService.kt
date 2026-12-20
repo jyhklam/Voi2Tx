@@ -216,7 +216,7 @@ class TranscriptionService(
                 // Still working: keep the job's claim fresh so a restart does not think it was abandoned.
                 jobs.renewLease(job.id, clock() + LEASE_MILLIS, clock())
             }
-            val text = joinSegments(texts).take(MAX_TEXT)
+            val text = joinSegments(texts).take(if (db.meetingDao().isMeeting(captureId)) MAX_MEETING_TEXT else MAX_TEXT)
             val transcript = TranscriptEntity(
                 id = UUID.randomUUID().toString(), captureId = captureId, version = 1, text = text,
                 language = detected ?: language(), segmentsJson = segments.toString(), origin = ORIGINAL,
@@ -279,8 +279,8 @@ class TranscriptionService(
                 ),
             )
             jobs.setCaptureState(captureId, CaptureState.SAVED.name)
-            // AI sorting of the transcript waits in the queue until AI processing exists.
-            db.captureDao().insertJob(
+            // AI sorting of the transcript waits in the queue until AI processing exists. Meetings are never sorted.
+            if (!db.meetingDao().isMeeting(captureId)) db.captureDao().insertJob(
                 JobEntity(
                     id = UUID.randomUUID().toString(), captureId = captureId, kind = JobKind.EXTRACT.name,
                     idempotencyKey = "${JobKind.EXTRACT.name.lowercase(Locale.ROOT)}:$captureId:r1",
@@ -354,6 +354,8 @@ class TranscriptionService(
         const val ORIGINAL = "ORIGINAL"
         const val EDIT = "EDIT"
         const val MAX_TEXT = 100_000
+        /** Meetings and lectures run long: about 7 hours of speech. */
+        const val MAX_MEETING_TEXT = 400_000
         /** Audio is decoded and transcribed five minutes at a time to bound memory use. */
         const val CHUNK_SECONDS = 300
         const val MAX_ATTEMPTS = 3

@@ -69,6 +69,7 @@ interface CaptureDao {
         FROM capture c
         LEFT JOIN location l ON l.id = (SELECT l2.id FROM location l2 WHERE l2.captureId = c.id ORDER BY l2.timestamp DESC LIMIT 1)
         WHERE c.deletedAt IS NULL AND c.state != 'CANCELED'
+          AND NOT EXISTS (SELECT 1 FROM meeting m WHERE m.captureId = c.id)
         ORDER BY c.capturedAt DESC
         LIMIT :limit
         """,

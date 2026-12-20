@@ -144,6 +144,7 @@ interface KnowledgeDao {
         SELECT c.id FROM capture c
         WHERE c.deletedAt IS NULL AND c.state NOT IN ('RECORDING', 'CANCELED')
           AND NOT EXISTS (SELECT 1 FROM entry e WHERE e.captureId = c.id AND e.deletedAt IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM meeting m WHERE m.captureId = c.id)
         ORDER BY c.capturedAt DESC
         """,
     )
