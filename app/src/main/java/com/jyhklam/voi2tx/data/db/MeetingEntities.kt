@@ -60,6 +60,7 @@ data class MeetingRow(
     val durationMillis: Long?,
     val state: String,
     val sttState: String?,
+    val sttError: String?,
 )
 
 data class MarkRow(
@@ -79,7 +80,8 @@ interface MeetingDao {
     @Query(
         """
         SELECT m.captureId, m.type, m.title, m.listenedMillis, c.capturedAt, c.durationMillis, c.state,
-            (SELECT j.state FROM job j WHERE j.captureId = c.id AND j.kind = 'TRANSCRIBE' ORDER BY j.createdAt DESC LIMIT 1) AS sttState
+            (SELECT j.state FROM job j WHERE j.captureId = c.id AND j.kind = 'TRANSCRIBE' ORDER BY j.createdAt DESC LIMIT 1) AS sttState,
+            (SELECT j.errorCategory FROM job j WHERE j.captureId = c.id AND j.kind = 'TRANSCRIBE' ORDER BY j.createdAt DESC LIMIT 1) AS sttError
         FROM meeting m JOIN capture c ON c.id = m.captureId
         WHERE c.deletedAt IS NULL AND c.state != 'CANCELED'
         ORDER BY c.capturedAt DESC
@@ -90,7 +92,8 @@ interface MeetingDao {
     @Query(
         """
         SELECT m.captureId, m.type, m.title, m.listenedMillis, c.capturedAt, c.durationMillis, c.state,
-            (SELECT j.state FROM job j WHERE j.captureId = c.id AND j.kind = 'TRANSCRIBE' ORDER BY j.createdAt DESC LIMIT 1) AS sttState
+            (SELECT j.state FROM job j WHERE j.captureId = c.id AND j.kind = 'TRANSCRIBE' ORDER BY j.createdAt DESC LIMIT 1) AS sttState,
+            (SELECT j.errorCategory FROM job j WHERE j.captureId = c.id AND j.kind = 'TRANSCRIBE' ORDER BY j.createdAt DESC LIMIT 1) AS sttError
         FROM meeting m JOIN capture c ON c.id = m.captureId
         WHERE m.captureId = :captureId AND c.deletedAt IS NULL
         """,

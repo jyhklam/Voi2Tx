@@ -475,6 +475,23 @@ class TranscriptionServiceTest {
         assertNull(progress.current.value)
     }
 
+    /** An imported file with no length in its metadata: no percent can be known, so the row says "Starting…". */
+    @Test
+    fun aRecordingWithNoLengthShowsNoPercent() = runBlocking {
+        installModel()
+        val seen = mutableListOf<SttProgress?>()
+        val progress = object : TranscriptionProgress() {
+            override fun set(p: SttProgress?) { seen += p; super.set(p) }
+        }
+        val service = TranscriptionService(db, storage, models, engine, FakeDecoder(seconds = 700), knowledge, scheduler, language = { language }, clock = { now }, progress = progress)
+        val id = record()
+        db.openHelper.writableDatabase.execSQL("UPDATE capture SET durationMillis = NULL WHERE id = ?", arrayOf<Any>(id))
+        service.runPending({ false })
+        val values = seen.filterNotNull()
+        assertTrue(values.isNotEmpty())
+        assertTrue("percents: ${values.map { it.percent }}", values.all { it.percent == null })
+    }
+
     /** Swiping a recording away while it is being transcribed: the run stops and ends cancelled; Undo finishes it from the saved pieces. */
     @Test
     fun deletingDuringARunCancelsItAndUndoFinishesFromSavedPieces() = runBlocking {

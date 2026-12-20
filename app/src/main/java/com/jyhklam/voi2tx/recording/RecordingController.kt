@@ -53,6 +53,17 @@ object RecordingController {
         playingCaptureId = captureId
     }
 
+    /** Recording starts: whatever is playing stops, so the microphone does not pick it up. Main thread. */
+    fun stopPlayback() {
+        val stop = synchronized(this) { stopPlaybackOwner }
+        stop?.invoke()
+        synchronized(this) {
+            playbackOwner = null
+            stopPlaybackOwner = null
+            playingCaptureId = null
+        }
+    }
+
     @Synchronized
     fun releasePlayback(owner: Any) {
         if (playbackOwner !== owner) return

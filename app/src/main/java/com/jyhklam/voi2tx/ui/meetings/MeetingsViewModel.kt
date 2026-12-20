@@ -142,19 +142,58 @@ class MeetingsViewModel(
         viewModelScope.launch { marks.completePhoto(pending, taken) }
     }
 
-    /** Copies a picked audio file in as a meeting and starts transcribing it in the background. */
-    fun import(type: MeetingType, title: String?, uri: Uri, resolver: ContentResolver, then: (ImportResult) -> Unit) {
+    private val _importing = kotlinx.coroutines.flow.MutableStateFlow<com.jyhklam.voi2tx.data.ImportProgress?>(null)
+
+    /** The import being copied in, if any. Lives here so folding the phone mid-copy keeps it. */
+    val importing: StateFlow<com.jyhklam.voi2tx.data.ImportProgress?> = _importing
+
+    private val _importResult = kotlinx.coroutines.flow.MutableStateFlow<ImportResult?>(null)
+
+    /** The last import's outcome until the screen has shown it. */
+    val importResult: StateFlow<ImportResult?> = _importResult
+
+    fun importResultShown() {
+        _importResult.value = null
+    }
+
+    /** Copies a picked audio file in as a meeting and starts transcribing it in the background. One at a time. */
+    fun import(type: MeetingType, title: String?, uri: Uri, resolver: ContentResolver) {
+        if (_importing.value != null) return
+        _importing.value = com.jyhklam.voi2tx.data.ImportProgress(0, null)
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                val name = runCatching {
-                    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                        if (c.moveToFirst()) c.getString(0) else null
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    var name: String? = null
+                    var size: Long? = null
+                    runCatching {
+                        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                            if (c.moveToFirst()) {
+                                name = c.getString(0)
+                                size = if (c.isNull(1)) null else c.getLong(1)
+                            }
+                        }
                     }
-                }.getOrNull() ?: uri.lastPathSegment.orEmpty()
-                meetings.importAudio(type, title, name, resolver.getType(uri), { resolver.openInputStream(uri) }, ::mediaDurationMillis)
+                    val total = size?.takeIf { it > 0 }
+                    _importing.value = com.jyhklam.voi2tx.data.ImportProgress(0, total)
+                    var lastShown = 0L
+                    meetings.importAudio(
+                        type, title, name ?: uri.lastPathSegment.orEmpty(), resolver.getType(uri), { resolver.openInputStream(uri) }, ::mediaDurationMillis,
+                        onCopied = { copied ->
+                            // About every 4 MB, so the bar moves without flooding the screen with updates.
+                            if (copied - lastShown >= 4L shl 20) {
+                                lastShown = copied
+                                _importing.value = com.jyhklam.voi2tx.data.ImportProgress(copied, total)
+                            }
+                        },
+                    )
+                }
+            } catch (e: Exception) {
+                ImportResult.Unreadable
+            } finally {
+                _importing.value = null
             }
             if (result is ImportResult.Imported) scheduler.processQueue()
-            then(result)
+            _importResult.value = result
         }
     }
 

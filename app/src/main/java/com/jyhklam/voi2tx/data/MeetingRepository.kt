@@ -52,6 +52,9 @@ object MeetingTitles {
     const val MAX_TITLE = 120
 }
 
+/** How far an import's copy has got; [totalBytes] is null when the file does not say its size. */
+data class ImportProgress(val copiedBytes: Long, val totalBytes: Long?)
+
 /** Meetings: their list, titles, bookmarks and photo moments, listening position and imported audio. */
 class MeetingRepository(
     private val db: Voi2TxDatabase,
@@ -120,6 +123,7 @@ class MeetingRepository(
         mime: String?,
         open: () -> InputStream?,
         durationOf: (File) -> Long?,
+        onCopied: (Long) -> Unit = {},
     ): ImportResult {
         val id = UUID.randomUUID().toString()
         val path = "imported/$id.${extension(displayName, mime)}"
@@ -127,7 +131,7 @@ class MeetingRepository(
         file.parentFile?.mkdirs()
         val bytes = try {
             val input = open() ?: return ImportResult.Unreadable
-            input.use { copyLimited(it, file) } ?: run { file.delete(); return ImportResult.TooLarge }
+            input.use { copyLimited(it, file, onCopied) } ?: run { file.delete(); return ImportResult.TooLarge }
         } catch (e: Exception) {
             file.delete()
             return ImportResult.Unreadable
@@ -162,7 +166,7 @@ class MeetingRepository(
     }
 
     /** Copies at most [MAX_IMPORT_BYTES]; returns null when the file is larger. */
-    private fun copyLimited(input: InputStream, file: File): Long? {
+    private fun copyLimited(input: InputStream, file: File, onCopied: (Long) -> Unit): Long? {
         var total = 0L
         file.outputStream().use { out ->
             val buffer = ByteArray(64 * 1024)
@@ -172,6 +176,7 @@ class MeetingRepository(
                 total += n
                 if (total > MAX_IMPORT_BYTES) return null
                 out.write(buffer, 0, n)
+                onCopied(total)
             }
         }
         return total
@@ -186,6 +191,7 @@ class MeetingRepository(
         state = runCatching { CaptureState.valueOf(state) }.getOrDefault(CaptureState.SAVED),
         sttState = sttState?.let { runCatching { JobState.valueOf(it) }.getOrNull() },
         listenedMillis = listenedMillis,
+        sttError = sttError,
     )
 
     companion object {

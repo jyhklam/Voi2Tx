@@ -67,6 +67,8 @@ fun MeetingsScreen(
     onDelete: (Meeting) -> Unit,
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
+    /** An import being copied in, if any; Import is off until it finishes. */
+    importing: com.jyhklam.voi2tx.data.ImportProgress? = null,
 ) {
     BackHandler(onBack = onBack)
     Column(modifier.fillMaxSize()) {
@@ -86,10 +88,33 @@ fun MeetingsScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.new_meeting))
                     }
-                    OutlinedButton(onClick = onImport, modifier = Modifier.heightIn(min = 48.dp)) {
+                    OutlinedButton(onClick = onImport, enabled = importing == null, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(painterResource(R.drawable.ic_folder), contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.import_audio))
+                    }
+                }
+            }
+            if (importing != null) {
+                item {
+                    val total = importing.totalBytes?.takeIf { it > 0 }
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                        Text(
+                            if (total != null) {
+                                stringResource(R.string.import_copying, (importing.copiedBytes * 100 / total).toInt().coerceIn(0, 100))
+                            } else {
+                                stringResource(R.string.import_copying_plain)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (total != null) {
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { (importing.copiedBytes.toFloat() / total).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                            )
+                        } else {
+                            androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
+                        }
                     }
                 }
             }
@@ -196,7 +221,8 @@ internal fun meetingStatus(meeting: Meeting, progress: SttProgress?, waitingPerc
     JobState.READY, JobState.WAITING ->
         if (waitingPercent != null) stringResource(R.string.stt_waiting, waitingPercent) else stringResource(R.string.stt_waiting_plain)
     JobState.SUCCEEDED -> stringResource(R.string.status_transcribed)
-    JobState.FAILED_RETRYABLE, JobState.FAILED_PERMANENT -> stringResource(R.string.status_stt_failed)
+    JobState.FAILED_RETRYABLE, JobState.FAILED_PERMANENT ->
+        if (meeting.sttError == "DECODE") stringResource(R.string.stt_cannot_decode) else stringResource(R.string.status_stt_failed)
     JobState.CANCELED -> stringResource(R.string.status_not_transcribed)
     null -> null
 }

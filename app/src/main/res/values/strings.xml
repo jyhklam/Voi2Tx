@@ -721,6 +721,8 @@
     <string name="import_empty">That file is empty.</string>
     <string name="import_too_large">That file is larger than 2 GB.</string>
     <string name="import_unreadable">Could not read that file.</string>
+    <string name="import_copying">Copying… %d%%</string>
+    <string name="import_copying_plain">Copying…</string>
     <string name="import_started">Imported. It will be transcribed in the background.</string>
     <string name="bookmark">Bookmark</string>
     <string name="bookmark_added">Bookmark added</string>
@@ -753,4 +755,8 @@
     <string name="edit_line_hint">Leave it empty to remove the line.</string>
     <string name="transcript_copied">Transcript copied</string>
     <string name="photo_moment">Photo</string>
+    <string name="delete_bookmark_title">Delete this bookmark?</string>
+    <string name="delete_photo_mark_title">Delete this photo?</string>
+    <string name="delete_photo_mark_body">The photo is removed from the phone.</string>
+    <string name="stt_cannot_decode">This audio format can\'t be read on this phone</string>
 </resources>

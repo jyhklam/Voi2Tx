@@ -41,4 +41,15 @@ class PlaybackClaimTest {
         assertEquals(0, stopped)
         assertEquals("b", RecordingController.playingCaptureId)
     }
+
+    @Test
+    fun startingARecordingStopsWhateverIsPlaying() {
+        var stopped = 0
+        RecordingController.claimPlayback(meeting, "lecture") { stopped++; RecordingController.releasePlayback(meeting) }
+        RecordingController.stopPlayback()
+        assertEquals(1, stopped)
+        assertNull(RecordingController.playingCaptureId)
+        RecordingController.stopPlayback()
+        assertEquals(1, stopped)
+    }
 }

@@ -383,16 +383,22 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
         pendingImport = null
         if (uri != null && pending != null) {
             val (type, title) = decodeMeeting(pending)
-            meetingsVm.import(type, title, uri, context.contentResolver) { result ->
-                val message = when (result) {
-                    is com.jyhklam.voi2tx.data.ImportResult.Imported -> importStarted.also { open("meeting:" + result.captureId) }
-                    com.jyhklam.voi2tx.data.ImportResult.Empty -> importEmpty
-                    com.jyhklam.voi2tx.data.ImportResult.TooLarge -> importTooLarge
-                    com.jyhklam.voi2tx.data.ImportResult.Unreadable -> importUnreadable
-                }
-                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-            }
+            meetingsVm.import(type, title, uri, context.contentResolver)
         }
+    }
+    // The outcome is read from the ViewModel, so it still shows after the phone is folded or unfolded mid-copy.
+    val importResult by meetingsVm.importResult.collectAsStateWithLifecycle()
+    val importing by meetingsVm.importing.collectAsStateWithLifecycle()
+    LaunchedEffect(importResult) {
+        val result = importResult ?: return@LaunchedEffect
+        meetingsVm.importResultShown()
+        val message = when (result) {
+            is com.jyhklam.voi2tx.data.ImportResult.Imported -> importStarted.also { open("meeting:" + result.captureId) }
+            com.jyhklam.voi2tx.data.ImportResult.Empty -> importEmpty
+            com.jyhklam.voi2tx.data.ImportResult.TooLarge -> importTooLarge
+            com.jyhklam.voi2tx.data.ImportResult.Unreadable -> importUnreadable
+        }
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
     }
     val meetingDeletedText = stringResource(R.string.deleted)
     val meetingUndoText = stringResource(R.string.undo)
@@ -593,6 +599,7 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                             onDelete = { deleteMeeting(it.captureId) },
                             modifier = m,
                             onBack = ::back,
+                            importing = importing,
                         )
                         route?.startsWith("meeting:") == true -> key(route) {
                             val meetingId = route.removePrefix("meeting:")

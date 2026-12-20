@@ -109,6 +109,7 @@ fun MeetingScreen(
     var renaming by rememberSaveable { mutableStateOf(false) }
     var editingMark by remember { mutableStateOf<MeetingMark?>(null) }
     var editingLine by remember { mutableStateOf<TranscriptLine?>(null) }
+    var confirmDeleteMark by remember { mutableStateOf<MeetingMark?>(null) }
 
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -165,8 +166,17 @@ fun MeetingScreen(
             label = stringResource(R.string.mark_note),
             initial = mark.note.orEmpty(),
             onSave = { editingMark = null; onEditMark(mark.id, it) },
-            onDelete = { editingMark = null; onDeleteMark(mark.id) },
+            onDelete = { editingMark = null; confirmDeleteMark = mark },
             onDismiss = { editingMark = null },
+        )
+    }
+    confirmDeleteMark?.let { mark ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteMark = null },
+            title = { Text(stringResource(if (mark.photoPath != null) R.string.delete_photo_mark_title else R.string.delete_bookmark_title)) },
+            text = if (mark.photoPath != null) ({ Text(stringResource(R.string.delete_photo_mark_body)) }) else null,
+            confirmButton = { TextButton(onClick = { confirmDeleteMark = null; onDeleteMark(mark.id) }) { Text(stringResource(R.string.delete)) } },
+            dismissButton = { TextButton(onClick = { confirmDeleteMark = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
     editingLine?.let { line ->
@@ -373,6 +383,8 @@ private fun TranscriptTab(
         return
     }
     val position = playState?.positionMillis
+    // Rebuilt only when the transcript or marks change, not on every position tick while playing.
+    val items = remember(lines, marks) { byTime(lines, marks) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         item {
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -381,7 +393,7 @@ private fun TranscriptTab(
                 if (edited) TextButton(onClick = onRestoreOriginal, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.restore_original)) }
             }
         }
-        items(byTime(lines, marks), key = { if (it is TimedItem.Line) "l" + it.line.index else "m" + (it as TimedItem.Mark).mark.id }) { item ->
+        items(items, key = { if (it is TimedItem.Line) "l" + it.line.index else "m" + (it as TimedItem.Mark).mark.id }) { item ->
             when (item) {
                 is TimedItem.Line -> {
                     val line = item.line

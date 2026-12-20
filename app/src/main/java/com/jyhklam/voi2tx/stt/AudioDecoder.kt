@@ -12,6 +12,9 @@ import kotlin.math.floor
 import kotlin.math.sin
 
 /** Turns a recording into 16 kHz mono float PCM for speech-to-text. */
+/** The file holds no audio the phone can read; transcription fails with category DECODE. */
+class AudioDecodeException(message: String) : java.io.IOException(message)
+
 fun interface AudioDecoder {
     /** Decodes [file], handing over chunks of at most [chunkSeconds] of 16 kHz mono audio. */
     fun decode(file: File, chunkSeconds: Int, onChunk: (FloatArray) -> Unit)
@@ -25,7 +28,7 @@ class MediaCodecAudioDecoder : AudioDecoder {
         try {
             val track = (0 until extractor.trackCount).firstOrNull {
                 extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-            } ?: throw SttFailedException("No audio track in the recording")
+            } ?: throw AudioDecodeException("No audio track in the recording")
             extractor.selectTrack(track)
             val format = extractor.getTrackFormat(track)
             val codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)

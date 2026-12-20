@@ -65,6 +65,8 @@ class RecordingService : Service() {
 
     private suspend fun start(topicId: String?, entryId: String?, meeting: com.jyhklam.voi2tx.data.NewMeeting? = null) {
         if (RecordingController.state.value is RecordingState.Active) return
+        // A meeting or note playing back would be recorded too.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { RecordingController.stopPlayback() }
         try {
             // The topic or entry the user recorded from is stored before any audio (UI/UX §4).
             val (id, file) = repository.beginVoiceCapture(topicId, entryId, meeting)

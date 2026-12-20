@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.jyhklam.voi2tx.data.db.JobEntity
 import com.jyhklam.voi2tx.data.db.TranscriptEntity
 import com.jyhklam.voi2tx.data.db.Voi2TxDatabase
+import com.jyhklam.voi2tx.domain.JobState
 import com.jyhklam.voi2tx.domain.MeetingType
 import com.jyhklam.voi2tx.maintenance.AudioDecision
 import com.jyhklam.voi2tx.maintenance.RetentionService
@@ -102,6 +103,24 @@ class MeetingRepositoryTest {
         assertEquals(90_000L, capture.durationMillis)
         assertEquals("WAITING", db.captureDao().jobsFor(id).single { it.kind == "TRANSCRIBE" }.state)
         assertEquals("Board", db.meetingDao().get(id)!!.title)
+    }
+
+    @Test
+    fun aMeetingThatCouldNotBeDecodedSaysSo() = runBlocking {
+        val id = (meetings.importAudio(MeetingType.MEETING, null, "a.wma", "audio/x-ms-wma", { ByteArrayInputStream(byteArrayOf(1, 2)) }, { null }) as ImportResult.Imported).captureId
+        db.openHelper.writableDatabase.execSQL("UPDATE job SET state = 'FAILED_PERMANENT', errorCategory = 'DECODE' WHERE captureId = ?", arrayOf<Any>(id))
+        val meeting = meetings.observe(id).first()!!
+        assertEquals(JobState.FAILED_PERMANENT, meeting.sttState)
+        assertEquals("DECODE", meeting.sttError)
+    }
+
+    @Test
+    fun importReportsCopyProgress() = runBlocking {
+        val copied = mutableListOf<Long>()
+        meetings.importAudio(MeetingType.LECTURE, null, "long.m4a", "audio/mp4", { ByteArrayInputStream(ByteArray(200_000) { 3 }) }, { 1L }, onCopied = { copied += it })
+        assertTrue(copied.size > 1)
+        assertEquals(copied.sorted(), copied)
+        assertEquals(200_000L, copied.last())
     }
 
     @Test

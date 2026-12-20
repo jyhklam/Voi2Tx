@@ -3,12 +3,14 @@ package com.jyhklam.voi2tx.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.jyhklam.voi2tx.data.ImportProgress
 import com.jyhklam.voi2tx.domain.CaptureState
 import com.jyhklam.voi2tx.domain.JobState
 import com.jyhklam.voi2tx.domain.Meeting
@@ -47,10 +49,16 @@ class MeetingsLayoutTest {
     )
     private val budget = MeetingMark("k1", "m1", 305_000, "Budget", null)
 
-    private fun list(meetings: List<Meeting>, progress: SttProgress? = null, waiting: Map<String, Int> = emptyMap(), onDelete: (Meeting) -> Unit = {}) {
+    private fun list(
+        meetings: List<Meeting>,
+        progress: SttProgress? = null,
+        waiting: Map<String, Int> = emptyMap(),
+        onDelete: (Meeting) -> Unit = {},
+        importing: ImportProgress? = null,
+    ) {
         compose.setContent {
             Voi2TxTheme {
-                MeetingsScreen(meetings, progress, waiting, onNew = {}, onImport = {}, onOpen = {}, onDelete = onDelete)
+                MeetingsScreen(meetings, progress, waiting, onNew = {}, onImport = {}, onOpen = {}, onDelete = onDelete, importing = importing)
             }
         }
     }
@@ -96,6 +104,19 @@ class MeetingsLayoutTest {
     fun aWaitingMeetingSaysWaiting() {
         list(listOf(lecture.copy(sttState = JobState.READY)), waiting = mapOf("m2" to 63))
         compose.onNodeWithText("Waiting · 63%", substring = true).assertExists()
+    }
+
+    @Test
+    fun aFileThePhoneCannotReadSaysSo() {
+        list(listOf(lecture.copy(sttState = JobState.FAILED_PERMANENT, sttError = "DECODE")))
+        compose.onNodeWithText("This audio format can't be read on this phone", substring = true).assertExists()
+    }
+
+    @Test
+    fun importShowsCopyProgressAndCannotStartTwice() {
+        list(listOf(weekly), importing = ImportProgress(copiedBytes = 50, totalBytes = 200))
+        compose.onNodeWithText("Copying… 25%", substring = true).assertExists()
+        compose.onNodeWithText("Import audio").assertIsNotEnabled()
     }
 
     @Test

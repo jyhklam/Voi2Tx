@@ -13,6 +13,8 @@ data class Meeting(
     val state: CaptureState,
     val sttState: JobState?,
     val listenedMillis: Long,
+    /** Why the last transcription failed (DECODE, STT, MEMORY), or null. */
+    val sttError: String? = null,
 )
 
 /** A bookmark (no photo) or a photo moment in a meeting's audio. */

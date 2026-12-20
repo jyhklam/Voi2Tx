@@ -15,6 +15,7 @@ import com.jyhklam.voi2tx.models.ModelRepository
 import com.jyhklam.voi2tx.models.ModelWorkScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -80,7 +81,7 @@ class TranscriptionService(
     fun observeLines(captureId: String): Flow<List<TranscriptLine>> =
         modelDao.observeTranscripts(captureId).map { rows ->
             rows.maxByOrNull { it.version }?.let { TranscriptLines.parse(it.segmentsJson, it.text) }.orEmpty()
-        }
+        }.flowOn(kotlinx.coroutines.Dispatchers.Default) // A long meeting's lines can be hundreds of KB to parse.
 
     /**
      * Corrects one line of the latest version as a new version (blank removes the line). The other
@@ -223,6 +224,8 @@ class TranscriptionService(
         val segments = checkpoint.segments
         var detected: String? = checkpoint.detected
         return try {
+            // Without a known length (some imported files) no percent is shown: the row says "Starting…".
+            val knownLength = (capture.durationMillis ?: 0L) > 0L
             val totalMillis = (capture.durationMillis ?: 0L).coerceAtLeast(1L)
             val startedAt = clock()
             var offsetMillis = 0L
@@ -234,12 +237,12 @@ class TranscriptionService(
                 val chunkMillis = pcm.size * 1000L / STT_SAMPLE_RATE
                 offsetMillis += chunkMillis
                 if (index++ < checkpoint.chunksDone) {
-                    report((offsetMillis * 100 / totalMillis).toInt().coerceIn(0, 99))
+                    if (knownLength) report((offsetMillis * 100 / totalMillis).toInt().coerceIn(0, 99))
                     return@decode
                 }
                 val result = model.transcribe(
                     pcm, language(), prompt = null,
-                    onProgress = { p -> report(((base + chunkMillis * p / 100) * 100 / totalMillis).toInt().coerceIn(0, 99)) },
+                    onProgress = { p -> if (knownLength) report(((base + chunkMillis * p / 100) * 100 / totalMillis).toInt().coerceIn(0, 99)) },
                     isCancelled = stopped,
                 )
                 if (detected == null) detected = result.language
