@@ -76,6 +76,40 @@ class TranscriptionService(
         )
     }
 
+    /** The latest version's timed lines. */
+    fun observeLines(captureId: String): Flow<List<TranscriptLine>> =
+        modelDao.observeTranscripts(captureId).map { rows ->
+            rows.maxByOrNull { it.version }?.let { TranscriptLines.parse(it.segmentsJson, it.text) }.orEmpty()
+        }
+
+    /**
+     * Corrects one line of the latest version as a new version (blank removes the line). The other
+     * lines and all times stay; the original (version 1) is never changed.
+     */
+    suspend fun editLine(captureId: String, index: Int, text: String) = db.withTransaction {
+        val latest = modelDao.latestTranscript(captureId) ?: error("No transcript yet")
+        val lines = TranscriptLines.parse(latest.segmentsJson, latest.text)
+        if (index !in lines.indices) return@withTransaction
+        val clean = text.trim()
+        if (clean == lines[index].text) return@withTransaction
+        val updated = if (clean.isEmpty()) lines.filterIndexed { i, _ -> i != index } else lines.map { if (it.index == index) it.copy(text = clean) else it }
+        val limit = if (db.meetingDao().isMeeting(captureId)) MAX_MEETING_TEXT else MAX_TEXT
+        modelDao.insertTranscript(
+            latest.copy(
+                id = UUID.randomUUID().toString(), version = latest.version + 1, text = TranscriptLines.join(updated).take(limit),
+                segmentsJson = TranscriptLines.toJson(updated), origin = EDIT, createdAt = clock(),
+            ),
+        )
+    }
+
+    /** Brings back what speech-to-text wrote, as a new version (so the corrections stay in history). */
+    suspend fun restoreOriginal(captureId: String) = db.withTransaction {
+        val original = modelDao.originalTranscript(captureId) ?: return@withTransaction
+        val latest = modelDao.latestTranscript(captureId) ?: return@withTransaction
+        if (latest.version == original.version) return@withTransaction
+        modelDao.insertTranscript(original.copy(id = UUID.randomUUID().toString(), version = latest.version + 1, origin = EDIT, createdAt = clock()))
+    }
+
     /** Asks a run that is transcribing [captureId] right now to stop at the next check. Changes nothing stored. */
     fun requestStop(captureId: String) {
         stopRequests += captureId

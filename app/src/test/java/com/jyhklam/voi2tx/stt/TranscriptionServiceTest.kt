@@ -214,6 +214,45 @@ class TranscriptionServiceTest {
         assertEquals("DECODE", j.errorCategory)
     }
 
+    private suspend fun meetingWithLines(): String {
+        val id = recordMeeting()
+        val segments = "[{\"start\":0,\"end\":4000,\"text\":\"one\"},{\"start\":4000,\"end\":8000,\"text\":\"too\"},{\"start\":8000,\"end\":9000,\"text\":\"three\"}]"
+        db.modelDao().insertTranscript(com.jyhklam.voi2tx.data.db.TranscriptEntity("t1", id, 1, "one too three", "en", segments, "ORIGINAL", null, null, null, now))
+        return id
+    }
+
+    @Test
+    fun editingALineKeepsTheOthersAndTheOriginal() = runBlocking {
+        val id = meetingWithLines()
+        stt.editLine(id, 1, "  two ")
+        val lines = stt.observeLines(id).first()
+        assertEquals(listOf("one", "two", "three"), lines.map { it.text })
+        assertEquals(listOf(0L, 4_000L, 8_000L), lines.map { it.startMillis })
+        val versions = stt.observeTranscripts(id).first().sortedBy { it.version }
+        assertEquals("one too three", versions.first().text)
+        assertEquals("one two three", versions.last().text)
+        assertTrue(versions.last().edited)
+    }
+
+    @Test
+    fun clearingALineRemovesIt() = runBlocking {
+        val id = meetingWithLines()
+        stt.editLine(id, 1, " ")
+        assertEquals(listOf("one", "three"), stt.observeLines(id).first().map { it.text })
+    }
+
+    @Test
+    fun restoreOriginalBringsBackWhatSpeechToTextWrote() = runBlocking {
+        val id = meetingWithLines()
+        stt.editLine(id, 0, "won")
+        stt.editLine(id, 2, "tree")
+        stt.restoreOriginal(id)
+        val latest = stt.observeTranscripts(id).first().maxBy { it.version }
+        assertEquals(4, latest.version)
+        assertEquals("one too three", latest.text)
+        assertEquals(listOf("one", "too", "three"), stt.observeLines(id).first().map { it.text })
+    }
+
     private suspend fun installModel() {
         models.requestDownload("tiny", "1", true)
         assertEquals(DownloadOutcome.Done, models.runDownload("tiny", "1") { false })
