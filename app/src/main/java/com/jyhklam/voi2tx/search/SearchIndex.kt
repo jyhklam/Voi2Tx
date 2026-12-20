@@ -66,7 +66,12 @@ data class SearchHit(
     /** Entry to open when the result is tapped (a capture opens the entry it was filed into). */
     val entryId: String?,
     val topicId: String?,
-)
+) {
+    /** A meeting opens its own page, not an entry or the Inbox. */
+    val isMeeting: Boolean get() = typeName == MEETING_TYPE
+}
+
+const val MEETING_TYPE = "MEETING"
 
 data class SearchResults(
     val hits: List<SearchHit>,
@@ -439,11 +444,11 @@ class SearchIndex(
             val c = dao.captureText(id)
             if (c == null) null else {
                 val text = (c.transcript ?: c.sourceText).orEmpty()
-                val body = listOfNotNull(text.takeIf { it.isNotBlank() }, c.placeLabel?.takeIf { it.isNotBlank() }).joinToString("\n")
+                val body = listOfNotNull(text.takeIf { it.isNotBlank() }, c.markNotes?.takeIf { it.isNotBlank() }, c.placeLabel?.takeIf { it.isNotBlank() }).joinToString("\n")
                 val filedTopics = knowledge.entriesForCapture(id).flatMap { knowledge.linksForEntry(it.id) }.map { it.topicId }
                 val topicRows = (listOfNotNull(c.selectedTopicId) + filedTopics).distinct().mapNotNull { knowledge.topic(it) }
                 Content(
-                    title = "", body = body, topics = "", typeName = "CAPTURE", date = c.capturedAt,
+                    title = c.meetingTitle.orEmpty(), body = body, topics = "", typeName = if (c.meetingTitle != null) MEETING_TYPE else "CAPTURE", date = c.capturedAt,
                     topicIds = topicRows.map { it.id }, topicTitles = topicRows.joinToString(" · ") { it.title },
                     taskStatus = null, taskDue = null,
                     policies = topicRows.map { policyOf(it.privacyPolicy) }.ifEmpty { listOf(PrivacyPolicy.FLEXIBLE) },

@@ -78,6 +78,7 @@ fun SearchScreen(
     onRecord: (CaptureContext) -> Unit,
     onType: (CaptureContext) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenMeeting: (String) -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
     var query by rememberSaveable { mutableStateOf("") }
@@ -157,11 +158,13 @@ fun SearchScreen(
                         onOpen = {
                             when {
                                 hit.kind == SearchKind.TOPIC -> onOpenTopic(hit.sourceId)
+                                hit.isMeeting -> onOpenMeeting(hit.sourceId)
                                 hit.entryId != null -> onOpenEntry(hit.entryId)
                                 else -> onOpenInbox()
                             }
                         },
                         target = when {
+                            hit.isMeeting -> null
                             hit.kind == SearchKind.TOPIC -> CaptureContext(topicId = hit.sourceId, label = hit.title)
                             hit.entryId != null -> CaptureContext(entryId = hit.entryId, label = hit.title.ifBlank { hit.snippet.take(40) })
                             else -> null
@@ -257,6 +260,7 @@ private fun ResultCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val kind = when (hit.typeName) {
                     "CAPTURE" -> stringResource(R.string.search_type_capture_one)
+                    com.jyhklam.voi2tx.search.MEETING_TYPE -> stringResource(R.string.meeting_type_meeting)
                     "TOPIC" -> stringResource(R.string.search_type_topic_one)
                     else -> runCatching { EntryType.valueOf(hit.typeName) }.getOrNull()?.let { typeLabel(it) } ?: hit.typeName
                 }

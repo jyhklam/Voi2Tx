@@ -23,6 +23,9 @@ data class CaptureText(
     val placeLabel: String?,
     val selectedTopicId: String?,
     val filedEntryId: String?,
+    /** Set for meetings: found by their title and bookmark notes as well as their transcript. */
+    val meetingTitle: String? = null,
+    val markNotes: String? = null,
 )
 
 data class ConversationRow(val conversationId: String, val firstQuestion: String, val startedAt: Long, val messages: Int)
@@ -45,7 +48,9 @@ interface SearchDao {
         """
         SELECT 'capture:' || c.id AS docKey, c.id AS sourceId,
             c.revision || '|' || IFNULL((SELECT MAX(t.version) FROM transcript t WHERE t.captureId = c.id), 0) || '|' ||
-            IFNULL((SELECT group_concat(l.id, ',') FROM location l WHERE l.captureId = c.id), '') AS sig
+            IFNULL((SELECT group_concat(l.id, ',') FROM location l WHERE l.captureId = c.id), '') || '|' ||
+            IFNULL((SELECT m.updatedAt || ':' || m.title FROM meeting m WHERE m.captureId = c.id), '') || '|' ||
+            IFNULL((SELECT group_concat(k.id || ':' || IFNULL(k.note, ''), ',') FROM meeting_mark k WHERE k.captureId = c.id), '') AS sig
         FROM capture c WHERE c.deletedAt IS NULL AND c.state NOT IN ('RECORDING', 'CANCELED')
         """,
     )
@@ -69,6 +74,7 @@ interface SearchDao {
         SELECT (SELECT COUNT(*) FROM entry) + (SELECT COUNT(*) FROM entry_topic) + (SELECT COUNT(*) FROM topic)
             + (SELECT COUNT(*) FROM topic_alias) + (SELECT COUNT(*) FROM capture) + (SELECT COUNT(*) FROM transcript)
             + (SELECT COUNT(*) FROM location) + (SELECT COUNT(*) FROM task)
+            + (SELECT COUNT(*) FROM meeting) + (SELECT COUNT(*) FROM meeting_mark)
         """,
     )
     fun observeSourceChanges(): Flow<Long>
@@ -84,7 +90,8 @@ interface SearchDao {
             (SELECT COUNT(*) || '.' || IFNULL(SUM(revision), 0) || '.' || IFNULL(MAX(updatedAt), 0) FROM topic) || '|' ||
             (SELECT COUNT(*) FROM topic_alias) || '|' ||
             (SELECT COUNT(*) || '.' || IFNULL(SUM(revision), 0) FROM capture) || '|' ||
-            (SELECT COUNT(*) FROM transcript) || '|' || (SELECT COUNT(*) FROM location)
+            (SELECT COUNT(*) FROM transcript) || '|' || (SELECT COUNT(*) FROM location) || '|' ||
+            (SELECT COUNT(*) || '.' || IFNULL(SUM(updatedAt), 0) FROM meeting) || '|' || (SELECT COUNT(*) FROM meeting_mark)
         """,
     )
     suspend fun sourceStamp(): String
@@ -99,7 +106,9 @@ interface SearchDao {
         SELECT c.id, c.kind, c.capturedAt, c.sourceText, c.selectedTopicId,
             (SELECT t.text FROM transcript t WHERE t.captureId = c.id ORDER BY t.version DESC LIMIT 1) AS transcript,
             (SELECT l.label FROM location l WHERE l.captureId = c.id AND l.label IS NOT NULL ORDER BY l.timestamp DESC LIMIT 1) AS placeLabel,
-            (SELECT e.id FROM entry e WHERE e.captureId = c.id AND e.deletedAt IS NULL ORDER BY e.createdAt LIMIT 1) AS filedEntryId
+            (SELECT e.id FROM entry e WHERE e.captureId = c.id AND e.deletedAt IS NULL ORDER BY e.createdAt LIMIT 1) AS filedEntryId,
+            (SELECT m.title FROM meeting m WHERE m.captureId = c.id) AS meetingTitle,
+            (SELECT group_concat(k.note, ' · ') FROM meeting_mark k WHERE k.captureId = c.id AND k.note IS NOT NULL) AS markNotes
         FROM capture c WHERE c.id = :id
         """,
     )

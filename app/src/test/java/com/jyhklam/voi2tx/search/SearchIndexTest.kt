@@ -181,6 +181,41 @@ class SearchIndexTest {
         assertEquals(listOf("entry:$id"), r.hits.map { it.docKey })
     }
 
+    private suspend fun meeting(title: String, transcript: String): Pair<String, com.jyhklam.voi2tx.data.MeetingRepository> {
+        val (id, _) = captures.beginVoiceCapture(meeting = com.jyhklam.voi2tx.data.NewMeeting(com.jyhklam.voi2tx.domain.MeetingType.LECTURE, title))
+        captures.finishVoiceCapture(id, 60_000)
+        db.modelDao().insertTranscript(com.jyhklam.voi2tx.data.db.TranscriptEntity("t-$id", id, 1, transcript, "en", null, "ORIGINAL", null, null, null, now))
+        val storage = StorageRoots(Files.createTempDirectory("m").toFile()).also { it.ensureCreated() }
+        return id to com.jyhklam.voi2tx.data.MeetingRepository(db, storage, clock = { now })
+    }
+
+    @Test
+    fun aMeetingIsFoundByItsTitle() = runBlocking {
+        val (id, _) = meeting("Biology lecture 3", "cells divide by mitosis")
+        val hit = index.search("biology lecture").hits.single { it.sourceId == id }
+        assertTrue(hit.isMeeting)
+        assertEquals("Biology lecture 3", hit.title)
+        assertTrue(index.search("mitosis").hits.any { it.sourceId == id })
+    }
+
+    @Test
+    fun aMeetingIsFoundByABookmarkNote() = runBlocking {
+        val (id, meetings) = meeting("Weekly sync", "nothing special was said")
+        index.sync()
+        meetings.setNote(meetings.addBookmark(id, 5_000), "Quarterly forecast")
+        assertTrue(index.search("forecast").hits.any { it.sourceId == id })
+    }
+
+    @Test
+    fun renamingAMeetingReindexesIt() = runBlocking {
+        val (id, meetings) = meeting("Weekly sync", "nothing special was said")
+        assertTrue(index.search("weekly").hits.any { it.sourceId == id })
+        now += 1
+        meetings.rename(id, "Board review", com.jyhklam.voi2tx.domain.MeetingType.MEETING)
+        assertFalse(index.search("weekly").hits.any { it.sourceId == id })
+        assertTrue(index.search("board review").hits.any { it.sourceId == id })
+    }
+
     @Test
     fun captureTextIsSearchableAndNotRepeatedWhenFiled() = runBlocking {
         val loose = captures.saveText("Ask Mei about the wedding photos")
