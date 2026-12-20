@@ -11,6 +11,9 @@ data class SttResult(val text: String, val language: String?, val segments: List
 enum class EngineProblem { UNSUPPORTED_ABI, UNSUPPORTED_CPU, LIBRARY_MISSING }
 
 class SttCancelledException : RuntimeException("Transcription cancelled")
+
+/** A meeting stepping aside between pieces so a quick note can be transcribed first. */
+class SttYieldException : RuntimeException("Transcription paused for a quick note")
 class SttFailedException(message: String) : RuntimeException(message)
 
 /** A loaded model, ready to transcribe 16 kHz mono float PCM. Not thread-safe: one call at a time. */

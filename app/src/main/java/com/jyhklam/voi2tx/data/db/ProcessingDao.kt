@@ -18,10 +18,23 @@ interface ProcessingDao {
             state IN ('WAITING', 'READY')
             OR (state = 'FAILED_RETRYABLE' AND (nextAttemptAt IS NULL OR nextAttemptAt <= :now))
             OR (state = 'RUNNING' AND (leaseUntil IS NULL OR leaseUntil < :now OR updatedAt < :processStartedAt))
-        ) ORDER BY createdAt LIMIT 1
+        ) ORDER BY EXISTS (SELECT 1 FROM meeting m WHERE m.captureId = job.captureId), createdAt LIMIT 1
         """,
     )
     suspend fun nextRunnable(kind: String, now: Long, processStartedAt: Long = 0): JobEntity?
+
+    /**
+     * True when a quick note (not a meeting) is waiting to be transcribed, so a long meeting should step
+     * aside between pieces. Blocking on purpose: called between pieces from a worker thread.
+     */
+    @Query(
+        """
+        SELECT EXISTS (SELECT 1 FROM job j WHERE j.kind = 'TRANSCRIBE' AND (
+            j.state IN ('WAITING', 'READY') OR (j.state = 'FAILED_RETRYABLE' AND (j.nextAttemptAt IS NULL OR j.nextAttemptAt <= :now))
+        ) AND NOT EXISTS (SELECT 1 FROM meeting m WHERE m.captureId = j.captureId))
+        """,
+    )
+    fun quickNoteWaiting(now: Long): Boolean
 
     /** Earliest time a retryable job of [kind] becomes due, for scheduling the next run. */
     @Query("SELECT MIN(nextAttemptAt) FROM job WHERE kind = :kind AND state = 'FAILED_RETRYABLE'")

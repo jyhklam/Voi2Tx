@@ -103,6 +103,117 @@ class TranscriptionServiceTest {
         assertEquals(TranscriptionService.MAX_TEXT, stt.observeTranscripts(note).first().single().text.length)
     }
 
+    /**
+     * Decodes 8,000-byte files (meetings here) as 3 pieces and others as 1, and logs every piece the
+     * model is given as "<file>#<piece>". [afterPiece] runs after each piece the model transcribed.
+     */
+    private inner class PieceLog : AudioDecoder {
+        val log = mutableListOf<String>()
+        var afterPiece: (String) -> Unit = {}
+        override fun decode(file: File, chunkSeconds: Int, onChunk: (FloatArray) -> Unit) {
+            val pieces = if (file.length() == 8_000L) 3 else 1
+            repeat(pieces) { i ->
+                val before = engine.languages.size
+                onChunk(FloatArray(16_000))
+                if (engine.languages.size > before) {
+                    val name = "${file.nameWithoutExtension}#$i"
+                    log += name
+                    afterPiece(name)
+                }
+            }
+        }
+    }
+
+    private suspend fun recordLongMeeting(): String {
+        val (id, file) = captures.beginVoiceCapture(meeting = com.jyhklam.voi2tx.data.NewMeeting(com.jyhklam.voi2tx.domain.MeetingType.MEETING, null))
+        file.writeBytes(ByteArray(8_000) { 1 })
+        captures.finishVoiceCapture(id, durationMillis = 900_000)
+        return id
+    }
+
+    @Test
+    fun aQuickNoteIsTranscribedBeforeAnOlderMeeting() = runBlocking {
+        installModel()
+        val pieces = PieceLog()
+        val service = TranscriptionService(db, storage, models, engine, pieces, knowledge, scheduler, language = { language }, clock = { now })
+        val meeting = recordLongMeeting()
+        now += 1_000
+        val note = record()
+        service.runPending({ false })
+        assertEquals(listOf("$note#0", "$meeting#0", "$meeting#1", "$meeting#2"), pieces.log)
+    }
+
+    @Test
+    fun aRunningMeetingYieldsToANewQuickNoteAndThenContinues() = runBlocking {
+        installModel()
+        val pieces = PieceLog()
+        val service = TranscriptionService(db, storage, models, engine, pieces, knowledge, scheduler, language = { language }, clock = { now })
+        val meeting = recordLongMeeting()
+        var note = ""
+        pieces.afterPiece = { if (it == "$meeting#0") note = runBlocking { now += 1_000; record() } }
+        service.runPending({ false })
+        assertEquals(listOf("$meeting#0", "$note#0", "$meeting#1", "$meeting#2"), pieces.log)
+        val j = job(meeting, JobKind.TRANSCRIBE)
+        assertEquals(JobState.SUCCEEDED.name, j.state)
+        assertEquals(1, j.attempt)
+        assertEquals("hello world hello world hello world", service.observeTranscripts(meeting).first().single().text)
+    }
+
+    @Test
+    fun aQuickNoteDoesNotInterruptAnotherQuickNote() = runBlocking {
+        installModel()
+        val pieces = PieceLog()
+        val service = TranscriptionService(db, storage, models, engine, pieces, knowledge, scheduler, language = { language }, clock = { now })
+        val (first, file) = captures.beginVoiceCapture()
+        file.writeBytes(ByteArray(8_000) { 1 })
+        captures.finishVoiceCapture(first, durationMillis = 900_000)
+        var second = ""
+        pieces.afterPiece = { if (it == "$first#0") second = runBlocking { now += 1_000; record() } }
+        service.runPending({ false })
+        assertEquals(listOf("$first#0", "$first#1", "$first#2", "$second#0"), pieces.log)
+    }
+
+    @Test
+    fun aWaitingMeetingShowsItsSavedProgressAndCanBeDeletedAndUndone() = runBlocking {
+        installModel()
+        val pieces = PieceLog()
+        val service = TranscriptionService(db, storage, models, engine, pieces, knowledge, scheduler, language = { language }, clock = { now })
+        val noAlarms = object : com.jyhklam.voi2tx.data.ReminderScheduler {
+            override fun schedule(reminderId: String, version: Int, atMillis: Long) = Unit
+            override fun cancel(reminderId: String) = Unit
+        }
+        val tasks = com.jyhklam.voi2tx.data.TaskRepository(db, knowledge, noAlarms, clock = { now })
+        val deletion = com.jyhklam.voi2tx.data.CaptureDeletion(
+            db, storage, knowledge, tasks, scheduler, requestStop = service::requestStop, clearStop = service::clearStopRequest,
+            clock = { now }, later = { _, _ -> },
+        )
+        val meeting = recordLongMeeting()
+        var noteRecorded = false
+        pieces.afterPiece = { if (it == "$meeting#0") runBlocking { now += 1_000; record(); noteRecorded = true } }
+        // Stop as soon as the meeting has stepped aside for the note, leaving it waiting.
+        service.runPending({ noteRecorded && runBlocking { job(meeting, JobKind.TRANSCRIBE).state } == JobState.READY.name })
+        assertEquals(JobState.READY.name, job(meeting, JobKind.TRANSCRIBE).state)
+        assertEquals(33, service.savedPercent(meeting, 900_000))
+        assertNull(service.savedPercent(meeting, null))
+        val d = deletion.delete(meeting, alsoLinked = false)
+        assertEquals(JobState.CANCELED.name, job(meeting, JobKind.TRANSCRIBE).state)
+        deletion.undo(d)
+        assertEquals(JobState.READY.name, job(meeting, JobKind.TRANSCRIBE).state)
+        assertTrue(File(storage.dir(StorageRoot.DOWNLOADS), "staging/transcription/$meeting.json").isFile)
+    }
+
+    @Test
+    fun anImportedFileThatCannotBeDecodedFailsForRetry() = runBlocking {
+        installModel()
+        val broken = AudioDecoder { _, _, _ -> throw IllegalStateException("no decoder for this format") }
+        val service = TranscriptionService(db, storage, models, engine, broken, knowledge, scheduler, language = { language }, clock = { now })
+        val meeting = recordMeeting()
+        service.runPending({ false })
+        val j = job(meeting, JobKind.TRANSCRIBE)
+        assertEquals(JobState.FAILED_RETRYABLE.name, j.state)
+        assertEquals("DECODE", j.errorCategory)
+    }
+
     private suspend fun installModel() {
         models.requestDownload("tiny", "1", true)
         assertEquals(DownloadOutcome.Done, models.runDownload("tiny", "1") { false })

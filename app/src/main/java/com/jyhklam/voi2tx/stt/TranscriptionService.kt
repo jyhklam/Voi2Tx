@@ -178,6 +178,8 @@ class TranscriptionService(
             checkpoint.save(checkpointFile(captureId))
         }
         val stopped = { isStopped() || captureId in stopRequests }
+        // A meeting steps aside between pieces for a quick note, then continues from its saved pieces.
+        val isMeeting = db.meetingDao().isMeeting(captureId)
         progress.set(SttProgress(captureId, null, checkpoint.startedAt))
         val report = { percent: Int ->
             progress.set(SttProgress(captureId, percent, checkpoint.startedAt))
@@ -193,6 +195,7 @@ class TranscriptionService(
             var index = 0
             decoder.decode(audio, CHUNK_SECONDS) { pcm ->
                 if (stopped()) throw SttCancelledException()
+                if (isMeeting && index > 0 && index >= checkpoint.chunksDone && jobs.quickNoteWaiting(clock())) throw SttYieldException()
                 val base = offsetMillis
                 val chunkMillis = pcm.size * 1000L / STT_SAMPLE_RATE
                 offsetMillis += chunkMillis
@@ -216,7 +219,7 @@ class TranscriptionService(
                 // Still working: keep the job's claim fresh so a restart does not think it was abandoned.
                 jobs.renewLease(job.id, clock() + LEASE_MILLIS, clock())
             }
-            val text = joinSegments(texts).take(if (db.meetingDao().isMeeting(captureId)) MAX_MEETING_TEXT else MAX_TEXT)
+            val text = joinSegments(texts).take(if (isMeeting) MAX_MEETING_TEXT else MAX_TEXT)
             val transcript = TranscriptEntity(
                 id = UUID.randomUUID().toString(), captureId = captureId, version = 1, text = text,
                 language = detected ?: language(), segmentsJson = segments.toString(), origin = ORIGINAL,
@@ -230,6 +233,11 @@ class TranscriptionService(
             knowledge.fillFromTranscript(captureId, text)
             onProgress(100)
             true
+        } catch (e: SttYieldException) {
+            // Stepped aside for a quick note: back in the queue, the attempt does not count, saved pieces are kept.
+            jobs.job(job.id)?.let { jobs.updateJob(it.copy(state = JobState.READY.name, attempt = (it.attempt - 1).coerceAtLeast(0), leaseUntil = null, updatedAt = clock())) }
+            jobs.setCaptureState(captureId, CaptureState.SAVED.name)
+            false
         } catch (e: SttCancelledException) {
             if (stopRequests.remove(captureId)) {
                 // The person stopped it or deleted the recording: cancelled, not queued again. Finished pieces are kept.
@@ -296,6 +304,13 @@ class TranscriptionService(
 
     private fun TranscriptEntity.toTranscript() = Transcript(captureId, version, text, language, origin == EDIT, modelId, createdAt)
 
+    /** How far a waiting recording already got, from its saved pieces: shown as "Waiting · 63%". */
+    fun savedPercent(captureId: String, durationMillis: Long?): Int? {
+        val total = durationMillis?.takeIf { it > 0 } ?: return null
+        val done = Checkpoint.chunksDone(checkpointFile(captureId)) ?: return null
+        return (done * CHUNK_SECONDS * 1000L * 100 / total).toInt().coerceIn(0, 99)
+    }
+
     private fun checkpointFile(captureId: String) = File(checkpointDir, "$captureId.json")
 
     /**
@@ -329,6 +344,12 @@ class TranscriptionService(
         }
 
         companion object {
+            /** Pieces finished, from a saved file whatever its model; null when there is none. */
+            fun chunksDone(file: File): Int? = runCatching {
+                if (!file.isFile) return null
+                JSONObject(file.readText()).takeIf { it.getInt("chunkSeconds") == CHUNK_SECONDS }?.getInt("chunksDone")
+            }.getOrNull()
+
             fun load(file: File, active: ModelInventoryEntity, language: String?, audioBytes: Long): Checkpoint? = runCatching {
                 if (!file.isFile) return null
                 val j = JSONObject(file.readText())
