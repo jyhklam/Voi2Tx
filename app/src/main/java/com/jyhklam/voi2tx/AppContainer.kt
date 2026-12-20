@@ -227,6 +227,9 @@ class AppContainer(context: Context) {
         workScheduler, summaryProgress, available = { localModelReady() },
     )
 
+    /** Sends a summary's to-dos to Tasks when the person taps. */
+    val summaryTasks = com.jyhklam.voi2tx.data.SummaryTasks(database, tasks)
+
     /** Meeting slides: written as editable PowerPoint files into Documents/Voi2Tx/Meeting Notes. */
     val slidesExporter = com.jyhklam.voi2tx.slides.SlidesExporter(
         database, meetings, com.jyhklam.voi2tx.slides.DocumentSink.forDevice(context), captures::photoFile,

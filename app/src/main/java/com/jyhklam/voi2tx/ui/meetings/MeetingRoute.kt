@@ -1,5 +1,6 @@
 package com.jyhklam.voi2tx.ui.meetings
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -22,7 +23,15 @@ import kotlinx.coroutines.launch
 
 /** The meeting page, connected to its data, the player and the transcript actions. */
 @Composable
-fun MeetingRoute(id: String, vm: MeetingsViewModel, speed: Float, waitingPercent: Int?, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun MeetingRoute(
+    id: String,
+    vm: MeetingsViewModel,
+    speed: Float,
+    waitingPercent: Int?,
+    onBack: () -> Unit,
+    onOpenAiSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Wrapped so "not loaded yet" and "deleted" can be told apart.
@@ -31,6 +40,7 @@ fun MeetingRoute(id: String, vm: MeetingsViewModel, speed: Float, waitingPercent
     val marks by remember(id) { vm.marks(id) }.collectAsStateWithLifecycle(emptyList())
     val lines by remember(id) { vm.lines(id) }.collectAsStateWithLifecycle(emptyList())
     val edited by remember(id) { vm.edited(id) }.collectAsStateWithLifecycle(false)
+    val summary by remember(id) { vm.summaryUi(id) }.collectAsStateWithLifecycle(SummaryUi())
     val play by vm.player.state.collectAsStateWithLifecycle()
     val progress by vm.progress.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(MeetingTab.AUDIO) }
@@ -71,6 +81,23 @@ fun MeetingRoute(id: String, vm: MeetingsViewModel, speed: Float, waitingPercent
         photoFile = vm.photoFile,
         modifier = modifier,
         waitingPercent = waitingPercent,
+        summary = summary,
+        onSummary = { action ->
+            when (action) {
+                SummaryAction.Share -> summary.slides?.let { s ->
+                    runCatching { context.startActivity(Intent.createChooser(vm.slides.shareIntent(s), s.name)) }
+                }
+                SummaryAction.Open -> summary.slides?.let { s ->
+                    try {
+                        context.startActivity(vm.slides.openIntent(s))
+                    } catch (e: ActivityNotFoundException) {
+                        Toast.makeText(context, R.string.slides_no_app, Toast.LENGTH_LONG).show()
+                    }
+                }
+                SummaryAction.OpenAiSettings -> onOpenAiSettings()
+                else -> vm.summaryAction(id, action) { Toast.makeText(context, R.string.slides_failed, Toast.LENGTH_LONG).show() }
+            }
+        },
     )
 }
 

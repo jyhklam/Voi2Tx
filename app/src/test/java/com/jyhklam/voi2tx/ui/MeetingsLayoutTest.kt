@@ -140,9 +140,9 @@ class MeetingsLayoutTest {
     }
 
     @Test
-    fun summaryTabSaysItArrivesNextUpdate() {
+    fun summaryTabOffersToWriteASummary() {
         page(MeetingTab.SUMMARY)
-        compose.onNodeWithText("Summaries arrive in the next update.").assertExists()
+        compose.onNodeWithText("Write summary").assertExists()
     }
 
     @Test

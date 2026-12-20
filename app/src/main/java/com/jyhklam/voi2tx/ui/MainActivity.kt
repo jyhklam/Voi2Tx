@@ -204,6 +204,7 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
         factory = com.jyhklam.voi2tx.ui.meetings.MeetingsViewModel.Factory(
             container.meetings, container.transcription, container.captureDeletion, container.transcriptionProgress,
             container.meetingPlayer, container.meetingMarks, container.workScheduler, container.captures::photoFile,
+            container.summaries, container.summaryProgress, container.summaryTasks, container.slidesExporter,
         ),
     )
     val meetingList by meetingsVm.all.collectAsStateWithLifecycle()
@@ -603,7 +604,10 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                         )
                         route?.startsWith("meeting:") == true -> key(route) {
                             val meetingId = route.removePrefix("meeting:")
-                            com.jyhklam.voi2tx.ui.meetings.MeetingRoute(meetingId, meetingsVm, playbackSpeed, meetingWaiting[meetingId], onBack = ::back, modifier = m)
+                            com.jyhklam.voi2tx.ui.meetings.MeetingRoute(
+                                meetingId, meetingsVm, playbackSpeed, meetingWaiting[meetingId], onBack = ::back,
+                                onOpenAiSettings = { open("ai") }, modifier = m,
+                            )
                         }
                         route == "inbox" -> InboxScreen(unfiled = unfiled, allTopics = topics, proposals = proposals, onBack = ::back, modifier = m)
                         route == "history" -> HistoryScreen(onBack = ::back, modifier = m)

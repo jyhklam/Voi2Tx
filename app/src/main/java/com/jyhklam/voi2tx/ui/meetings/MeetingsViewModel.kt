@@ -6,7 +6,15 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.jyhklam.voi2tx.ai.SummaryCodec
+import com.jyhklam.voi2tx.ai.SummaryProgress
+import com.jyhklam.voi2tx.ai.SummaryService
 import com.jyhklam.voi2tx.data.CaptureDeletion
+import com.jyhklam.voi2tx.data.SummaryTasks
+import com.jyhklam.voi2tx.domain.SummaryLanguage
+import com.jyhklam.voi2tx.slides.SavedSlides
+import com.jyhklam.voi2tx.slides.SlidesExporter
+import kotlinx.coroutines.flow.combine
 import com.jyhklam.voi2tx.data.Deletion
 import com.jyhklam.voi2tx.data.ImportResult
 import com.jyhklam.voi2tx.data.MeetingRepository
@@ -44,6 +52,10 @@ class MeetingsViewModel(
     private val marks: MeetingMarks,
     private val scheduler: ModelWorkScheduler,
     val photoFile: (String) -> java.io.File,
+    private val summaries: SummaryService,
+    private val summaryProgress: SummaryProgress,
+    private val summaryTasks: SummaryTasks,
+    val slides: SlidesExporter,
 ) : ViewModel() {
     val all: StateFlow<List<Meeting>> = meetings.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -197,6 +209,56 @@ class MeetingsViewModel(
         }
     }
 
+    private val making = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
+
+    /** The Summary tab's state: the summary, its job and progress, to-dos in Tasks and the last slides file. */
+    fun summaryUi(id: String): Flow<SummaryUi> =
+        combine(summaries.observe(id), summaries.observeJob(id), summaryProgress.current, transcription.observeTranscripts(id), making) { row, job, run, versions, mk ->
+            val summary = row?.summaryJson?.let { runCatching { SummaryCodec.decode(it) }.getOrNull() }
+            val latest = versions.maxOfOrNull { it.version }
+            val written = row?.transcriptVersion
+            SummaryUi(
+                summary = summary,
+                job = job,
+                run = run?.takeIf { it.captureId == id },
+                language = row?.language?.let { runCatching { SummaryLanguage.valueOf(it) }.getOrNull() } ?: SummaryLanguage.AS_SPOKEN,
+                edited = row?.edited == true,
+                transcriptChanged = summary != null && written != null && latest != null && written < latest,
+                inTasks = summary?.let { summaryTasks.inTasks(it) } ?: emptySet(),
+                slides = row?.slidesUri?.let(Uri::parse)?.takeIf(slides::isAvailable)?.let { SavedSlides(it, row.slidesName.orEmpty()) },
+                needsModel = !summaries.canWrite(),
+                making = id in mk,
+            )
+        }.flowOn(Dispatchers.IO)
+
+    /** Runs a Summary tab action that needs no screen; [onSlidesFailed] is called when the slides could not be saved. */
+    fun summaryAction(id: String, action: SummaryAction, onSlidesFailed: () -> Unit) {
+        viewModelScope.launch {
+            when (action) {
+                SummaryAction.Write, SummaryAction.WriteAgain -> summaries.write(id)
+                is SummaryAction.SetLanguage -> summaries.setLanguage(id, action.language)
+                is SummaryAction.Edit -> summaries.saveEdited(id, action.summary)
+                is SummaryAction.AddTodo -> runCatching { summaryTasks.add(id, action.index) }
+                SummaryAction.AddAllTodos -> runCatching { summaryTasks.addAll(id) }
+                SummaryAction.TryAgain -> summaries.retryFailed()
+                SummaryAction.MakeSlides -> {
+                    if (id in making.value) return@launch
+                    making.value += id
+                    try {
+                        slides.make(id)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        onSlidesFailed()
+                    } finally {
+                        making.value -= id
+                    }
+                }
+                SummaryAction.Share, SummaryAction.Open, SummaryAction.OpenAiSettings -> Unit
+            }
+        }
+    }
+
     class Factory(
         private val meetings: MeetingRepository,
         private val transcription: TranscriptionService,
@@ -206,9 +268,13 @@ class MeetingsViewModel(
         private val marks: MeetingMarks,
         private val scheduler: ModelWorkScheduler,
         private val photoFile: (String) -> java.io.File,
+        private val summaries: SummaryService,
+        private val summaryProgress: SummaryProgress,
+        private val summaryTasks: SummaryTasks,
+        private val slides: SlidesExporter,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            MeetingsViewModel(meetings, transcription, deletion, progress, player, marks, scheduler, photoFile) as T
+            MeetingsViewModel(meetings, transcription, deletion, progress, player, marks, scheduler, photoFile, summaries, summaryProgress, summaryTasks, slides) as T
     }
 }

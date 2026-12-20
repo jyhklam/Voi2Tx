@@ -104,6 +104,8 @@ fun MeetingScreen(
     photoFile: (String) -> File,
     modifier: Modifier = Modifier,
     waitingPercent: Int? = null,
+    summary: SummaryUi = SummaryUi(),
+    onSummary: (SummaryAction) -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
     var renaming by rememberSaveable { mutableStateOf(false) }
@@ -143,9 +145,7 @@ fun MeetingScreen(
         when (tab) {
             MeetingTab.AUDIO -> AudioTab(meeting, marks, playState, speed, onPlayPause, onSeek, onSkip, onSpeed, onLineTap, { editingMark = it }, photoFile)
             MeetingTab.TRANSCRIPT -> TranscriptTab(lines, marks, edited, playState, onLineTap, { editingLine = it }, onRestoreOriginal, onCopy, onShare)
-            MeetingTab.SUMMARY -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.summary_next_update), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            MeetingTab.SUMMARY -> SummaryTab(meeting, summary, onSummary)
         }
     }
 
@@ -448,7 +448,7 @@ private fun TranscriptTab(
 }
 
 @Composable
-private fun TextEditDialog(
+internal fun TextEditDialog(
     heading: String,
     label: String,
     initial: String,
