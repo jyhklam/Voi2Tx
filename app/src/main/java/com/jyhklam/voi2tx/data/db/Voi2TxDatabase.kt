@@ -26,11 +26,11 @@ import androidx.room.RoomDatabase
         RecurrenceEntity::class, TaskEntity::class, ReminderEntity::class,
         ModelInventoryEntity::class, TranscriptEntity::class, AiProposalEntity::class,
         SearchDocEntity::class, SearchFtsEntity::class, SearchChunkEntity::class, AssistantMessageEntity::class,
-        MeetingEntity::class, MeetingMarkEntity::class,
+        MeetingEntity::class, MeetingMarkEntity::class, MeetingSummaryEntity::class,
     ],
     version = Voi2TxDatabase.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9)],
 )
 abstract class Voi2TxDatabase : RoomDatabase() {
     abstract fun captureDao(): CaptureDao
@@ -42,10 +42,11 @@ abstract class Voi2TxDatabase : RoomDatabase() {
     abstract fun searchDao(): SearchDao
     abstract fun maintenanceDao(): MaintenanceDao
     abstract fun meetingDao(): MeetingDao
+    abstract fun summaryDao(): SummaryDao
 
     companion object {
         const val FILE_NAME = "voi2tx.db"
-        const val VERSION = 8
+        const val VERSION = 9
 
         fun open(context: Context): Voi2TxDatabase =
             Room.databaseBuilder(context, Voi2TxDatabase::class.java, FILE_NAME)
