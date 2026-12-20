@@ -227,6 +227,42 @@ class AppContainer(context: Context) {
         workScheduler, summaryProgress, available = { localModelReady() },
     )
 
+    /** Meeting slides: written as editable PowerPoint files into Documents/Voi2Tx/Meeting Notes. */
+    val slidesExporter = com.jyhklam.voi2tx.slides.SlidesExporter(
+        database, meetings, com.jyhklam.voi2tx.slides.DocumentSink.forDevice(context), captures::photoFile,
+        labels = { slideLabels(context) },
+    )
+
+    private fun slideLabels(context: Context): com.jyhklam.voi2tx.slides.SlideLabels {
+        fun t(id: Int) = context.getString(id)
+        return com.jyhklam.voi2tx.slides.SlideLabels(
+            types = com.jyhklam.voi2tx.domain.MeetingType.entries.associateWith(meetingLabel),
+            overview = t(com.jyhklam.voi2tx.R.string.summary_overview),
+            sections = mapOf(
+                com.jyhklam.voi2tx.domain.SectionKind.KEY_POINTS to t(com.jyhklam.voi2tx.R.string.summary_key_points),
+                com.jyhklam.voi2tx.domain.SectionKind.DECISIONS to t(com.jyhklam.voi2tx.R.string.summary_decisions),
+                com.jyhklam.voi2tx.domain.SectionKind.TODOS to t(com.jyhklam.voi2tx.R.string.summary_todos),
+                com.jyhklam.voi2tx.domain.SectionKind.OPEN_QUESTIONS to t(com.jyhklam.voi2tx.R.string.summary_open_questions),
+                com.jyhklam.voi2tx.domain.SectionKind.KEY_IDEAS to t(com.jyhklam.voi2tx.R.string.summary_key_ideas),
+                com.jyhklam.voi2tx.domain.SectionKind.DEFINITIONS to t(com.jyhklam.voi2tx.R.string.summary_definitions),
+                com.jyhklam.voi2tx.domain.SectionKind.REVISION_QUESTIONS to t(com.jyhklam.voi2tx.R.string.summary_revision_questions),
+            ),
+            continued = t(com.jyhklam.voi2tx.R.string.slides_continued),
+            todoHeader = listOf(
+                t(com.jyhklam.voi2tx.R.string.slides_todo),
+                t(com.jyhklam.voi2tx.R.string.slides_owner),
+                t(com.jyhklam.voi2tx.R.string.slides_due),
+            ),
+            bookmarks = t(com.jyhklam.voi2tx.R.string.slides_bookmarks),
+            photo = t(com.jyhklam.voi2tx.R.string.slides_photo),
+            details = t(com.jyhklam.voi2tx.R.string.slides_details),
+            minutes = t(com.jyhklam.voi2tx.R.string.length_min),
+            hoursMinutes = t(com.jyhklam.voi2tx.R.string.length_hours),
+            writtenBy = t(com.jyhklam.voi2tx.R.string.slides_written_by),
+            mistakes = t(com.jyhklam.voi2tx.R.string.slides_mistakes),
+        )
+    }
+
     companion object {
         const val PROVIDER_KEY = "ai.provider.apiKey"
     }

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Shared one file at a time: camera photos with the camera app, a verified update APK with Android's installer. -->
+<!-- Shared one file at a time: camera photos with the camera app, a verified update APK with Android's installer,
+     meeting slides (before Android 10) with other apps. -->
 <paths>
     <files-path name="camera_photos" path="attachments/photos/camera/" />
     <files-path name="updates" path="downloads/pending/update/" />
+    <external-files-path name="meeting_notes" path="Documents/Meeting Notes/" />
 </paths>
