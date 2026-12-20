@@ -36,6 +36,8 @@ class RecordingService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
     private var recorder: MediaRecorder? = null
+    /** The meeting's title while a meeting records, shown in the notification. */
+    @Volatile private var meetingTitle: String? = null
 
     private val repository get() = (application as Voi2TxApp).container.captures
 
@@ -48,7 +50,10 @@ class RecordingService : Service() {
                 goForeground(paused = false)
                 val topicId = intent.getStringExtra(EXTRA_TOPIC_ID)
                 val entryId = intent.getStringExtra(EXTRA_ENTRY_ID)
-                scope.launch { lock.withLock { start(topicId, entryId) } }
+                val meeting = intent.getStringExtra(EXTRA_MEETING_TYPE)
+                    ?.let { runCatching { com.jyhklam.voi2tx.domain.MeetingType.valueOf(it) }.getOrNull() }
+                    ?.let { com.jyhklam.voi2tx.data.NewMeeting(it, intent.getStringExtra(EXTRA_MEETING_TITLE)) }
+                scope.launch { lock.withLock { start(topicId, entryId, meeting) } }
             }
             ACTION_PAUSE -> scope.launch { lock.withLock { pause() } }
             ACTION_RESUME -> scope.launch { lock.withLock { resume() } }
@@ -58,11 +63,12 @@ class RecordingService : Service() {
         return START_NOT_STICKY
     }
 
-    private suspend fun start(topicId: String?, entryId: String?) {
+    private suspend fun start(topicId: String?, entryId: String?, meeting: com.jyhklam.voi2tx.data.NewMeeting? = null) {
         if (RecordingController.state.value is RecordingState.Active) return
         try {
             // The topic or entry the user recorded from is stored before any audio (UI/UX §4).
-            val (id, file) = repository.beginVoiceCapture(topicId, entryId)
+            val (id, file) = repository.beginVoiceCapture(topicId, entryId, meeting)
+            meetingTitle = if (meeting != null) (application as Voi2TxApp).container.database.meetingDao().get(id)?.title else null
             file.parentFile?.mkdirs()
             val mr = newRecorder().apply {
                 setAudioSource(MediaRecorder.AudioSource.MIC)
@@ -78,8 +84,9 @@ class RecordingService : Service() {
             }
             recorder = mr
             RecordingController.set(
-                RecordingState.Active(id, paused = false, accumulatedMillis = 0, runningSince = SystemClock.elapsedRealtime()),
+                RecordingState.Active(id, paused = false, accumulatedMillis = 0, runningSince = SystemClock.elapsedRealtime(), meeting = meeting != null),
             )
+            if (meeting != null) goForeground(paused = false)
         } catch (e: Exception) {
             releaseRecorder()
             RecordingController.set(RecordingState.Failed(e.message ?: "Could not start the microphone"))
@@ -109,7 +116,8 @@ class RecordingService : Service() {
         val cleanStop = runCatching { recorder?.stop() }.isSuccess
         releaseRecorder()
         repository.finishVoiceCapture(active.captureId, duration, interrupted = !cleanStop)
-        RecordingController.set(RecordingState.Saved(active.captureId, duration))
+        RecordingController.set(RecordingState.Saved(active.captureId, duration, meeting = active.meeting))
+        meetingTitle = null
         finish()
     }
 
@@ -142,7 +150,8 @@ class RecordingService : Service() {
             runCatching { recorder?.stop() }
             releaseRecorder()
             val duration = active.elapsedMillis()
-            RecordingController.set(RecordingState.Saved(active.captureId, duration))
+            RecordingController.set(RecordingState.Saved(active.captureId, duration, meeting = active.meeting))
+        meetingTitle = null
             (application as Voi2TxApp).appScope.launch {
                 repository.finishVoiceCapture(active.captureId, duration, interrupted = true)
             }
@@ -173,6 +182,7 @@ class RecordingService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_mic)
             .setContentTitle(getString(if (paused) R.string.notif_paused_title else R.string.notif_recording_title))
+            .setContentText(meetingTitle)
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -201,6 +211,17 @@ class RecordingService : Service() {
 
         const val EXTRA_TOPIC_ID = "topicId"
         const val EXTRA_ENTRY_ID = "entryId"
+        const val EXTRA_MEETING_TYPE = "meetingType"
+        const val EXTRA_MEETING_TITLE = "meetingTitle"
+
+        /** Starts recording a meeting, lecture or other long session. */
+        fun startMeeting(context: Context, type: com.jyhklam.voi2tx.domain.MeetingType, title: String?) =
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, RecordingService::class.java).setAction(ACTION_START)
+                    .putExtra(EXTRA_MEETING_TYPE, type.name)
+                    .putExtra(EXTRA_MEETING_TITLE, title),
+            )
 
         /** Starts recording, optionally inside a topic or appended to an entry. */
         fun start(context: Context, topicId: String? = null, entryId: String? = null) =

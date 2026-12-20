@@ -180,6 +180,11 @@ class AppContainer(context: Context) {
         workScheduler.processQueue()
     }, meetingLabel = meetingLabel)
 
+    /** Bookmarks and photos while a meeting records, at the recording's own position. */
+    val meetingMarks = com.jyhklam.voi2tx.recording.MeetingMarks(meetings, captures) {
+        com.jyhklam.voi2tx.recording.MeetingMarks.positionOf(com.jyhklam.voi2tx.recording.RecordingController.state.value)
+    }
+
     /** The provider the person chose, or null while AI sorting is off or not set up. */
     private suspend fun openProvider(): ProviderSession? = when (preferences.aiMode.value) {
         AiMode.OFF -> null

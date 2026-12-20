@@ -16,12 +16,14 @@ sealed interface RecordingState {
         val accumulatedMillis: Long,
         /** elapsedRealtime when the current running stretch started; ignored while paused. */
         val runningSince: Long,
+        /** True for a meeting recording (its own screen, with bookmarks and photos). */
+        val meeting: Boolean = false,
     ) : RecordingState {
         fun elapsedMillis(now: Long = SystemClock.elapsedRealtime()): Long =
             if (paused) accumulatedMillis else accumulatedMillis + (now - runningSince)
     }
 
-    data class Saved(val captureId: String, val durationMillis: Long) : RecordingState
+    data class Saved(val captureId: String, val durationMillis: Long, val meeting: Boolean = false) : RecordingState
 
     data class Failed(val message: String) : RecordingState
 }
