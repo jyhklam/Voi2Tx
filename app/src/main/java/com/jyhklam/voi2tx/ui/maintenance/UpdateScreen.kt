@@ -50,7 +50,7 @@ import java.io.File
 /**
  * App updates (Build and Release §3): checked only when asked, downloaded over HTTPS, checked against
  * the release's SHA-256 list, the package name, a higher version and the installed signing key,
- * then handed to Android's installer for the person to approve.
+ * then handed straight to Android's installer for the person to approve ("Download & Update").
  */
 @Composable
 fun UpdateScreen(
@@ -59,6 +59,8 @@ fun UpdateScreen(
     downloadDir: File,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Checks the downloaded APK (app, version, signing key); replaced in tests. */
+    verify: (android.content.Context, File) -> ApkVerdict = ApkCheck::verify,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -133,11 +135,18 @@ fun UpdateScreen(
                                     runCatching {
                                         withContext(Dispatchers.IO) {
                                             val file = checker.download(r, downloadDir, onProgress = { progress = it / total }, isCancelled = { cancel })
-                                            file to ApkCheck.verify(context, file)
+                                            file to verify(context, file)
                                         }
                                     }.onSuccess { (file, v) ->
                                         verdict = v
-                                        if (v == ApkVerdict.OK) apk = file else file.delete()
+                                        if (v == ApkVerdict.OK) {
+                                            apk = file
+                                            // Straight on to Android's installer (the person still confirms there);
+                                            // "Install update" stays for finishing later.
+                                            runCatching { if (ApkCheck.canInstall(context)) ApkCheck.install(context, file) else ApkCheck.openInstallSettings(context) }
+                                        } else {
+                                            file.delete()
+                                        }
                                     }.onFailure { e ->
                                         error = context.getString(
                                             when (e) {

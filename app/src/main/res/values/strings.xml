@@ -605,7 +605,7 @@
     <string name="update_prerelease">This is a pre-release.</string>
     <string name="update_size">Download size: %1$s</string>
     <string name="update_no_apk">This release has no APK for this build.</string>
-    <string name="update_download">Download and check</string>
+    <string name="update_download">Download &amp; Update</string>
     <string name="update_cancelled">Download cancelled. Nothing was changed.</string>
     <string name="update_error_download">The download failed. Nothing was changed.</string>
     <string name="update_error_checksum">The download does not match the release checksum, so it was deleted.</string>
