@@ -106,7 +106,7 @@ class SummaryTasksTest {
     fun addAllSkipsOnesAlreadyAdded() = runBlocking {
         summaryTasks.add("m", 0)
         assertEquals(2, summaryTasks.addAll("m"))
-        assertEquals(setOf(0, 1, 2), summaryTasks.inTasks(summary()))
+        assertEquals(setOf(0, 1, 2), summaryTasks.inTasks("m", summary()))
         assertEquals(0, summaryTasks.addAll("m"))
     }
 
@@ -114,10 +114,23 @@ class SummaryTasksTest {
     fun aDeletedTaskMakesTheTodoAddableAgain() = runBlocking {
         val id = summaryTasks.add("m", 0)
         tasks.deleteTask(id)
-        assertEquals(emptySet<Int>(), summaryTasks.inTasks(summary()))
+        assertEquals(emptySet<Int>(), summaryTasks.inTasks("m", summary()))
         val again = summaryTasks.add("m", 0)
         assertTrue(again != id)
-        assertEquals(setOf(0), summaryTasks.inTasks(summary()))
+        assertEquals(setOf(0), summaryTasks.inTasks("m", summary()))
+    }
+
+    @Test
+    fun writingTheSummaryAgainDoesNotAddTheSameTodoTwice() = runBlocking {
+        val id = summaryTasks.add("m", 0)
+        // "Write again": a new summary with the same to-do, which no longer remembers its task.
+        val row = db.summaryDao().get("m")!!
+        val fresh = summary().let { s -> s.copy(sections = s.sections + (SectionKind.TODOS to s.items(SectionKind.TODOS).map { it.copy(taskId = null) })) }
+        db.summaryDao().upsert(row.copy(summaryJson = SummaryCodec.encode(fresh)))
+        assertEquals(setOf(0), summaryTasks.inTasks("m", summary()))
+        assertEquals(id, summaryTasks.add("m", 0))
+        assertEquals(2, summaryTasks.addAll("m"))
+        assertEquals(3, db.taskDao().observeTasks().first().size)
     }
 
     @Test
@@ -130,6 +143,6 @@ class SummaryTasksTest {
     fun aDoneTaskStillCountsAsInTasks() = runBlocking {
         val id = summaryTasks.add("m", 0)
         tasks.completeTask(id)
-        assertEquals(setOf(0), summaryTasks.inTasks(summary()))
+        assertEquals(setOf(0), summaryTasks.inTasks("m", summary()))
     }
 }

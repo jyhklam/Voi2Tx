@@ -79,11 +79,14 @@ class AppContainer(context: Context) {
     )
     /** Progress of the transcription running now, shown on Home. */
     val transcriptionProgress = com.jyhklam.voi2tx.stt.TranscriptionProgress()
+    /** When this app process started: jobs left RUNNING before then were cut off when the app was killed. */
+    private val processStartedAt = System.currentTimeMillis()
+
     val transcription = TranscriptionService(
         database, storage, models, sttEngine, MediaCodecAudioDecoder(), knowledge, workScheduler,
         language = { preferences.sttLanguage.value },
         // Jobs claimed before this process existed were cut off when the app was killed: resume them now.
-        processStartedAt = System.currentTimeMillis(),
+        processStartedAt = processStartedAt,
         progress = transcriptionProgress,
     )
     /** Deleting captures from Home, with Undo. */
@@ -137,6 +140,19 @@ class AppContainer(context: Context) {
 
     /** One local language model in memory at a time: sorting and the assistant take turns. */
     private val localModelLock = Mutex()
+
+    /** How many callers are waiting for the local model; a summary steps aside for them between parts. */
+    private val modelWaiters = java.util.concurrent.atomic.AtomicInteger()
+
+    private suspend fun lockModel() {
+        if (localModelLock.tryLock()) return
+        modelWaiters.incrementAndGet()
+        try {
+            localModelLock.lock()
+        } finally {
+            modelWaiters.decrementAndGet()
+        }
+    }
     val diagnosticsReport = com.jyhklam.voi2tx.diagnostics.DiagnosticsReport(
         diagnostics, settings = { preferences.diagnostics.value },
         device = com.jyhklam.voi2tx.diagnostics.DeviceFacts(android.os.Build.VERSION.SDK_INT, android.os.Build.SUPPORTED_ABIS.toList(), versionName),
@@ -151,7 +167,7 @@ class AppContainer(context: Context) {
         llm = {
             models.active(ModelTask.LLM)?.takeIf { llmEngine.problem() == null }?.let { row ->
                 // Waits for sorting or the assistant to finish with the model, then holds the turn while it runs.
-                localModelLock.lock()
+                lockModel()
                 val model = try { llmEngine.load(models.file(row)) } catch (e: Throwable) { localModelLock.unlock(); throw e }
                 com.jyhklam.voi2tx.diagnostics.Loaded("${row.modelId}@${row.version}", object : com.jyhklam.voi2tx.ai.LlmModel by model {
                     override fun close() { try { model.close() } finally { localModelLock.unlock() } }
@@ -201,7 +217,7 @@ class AppContainer(context: Context) {
     private suspend fun openLocalModel(): ProviderSession? {
         val row = models.active(ModelTask.LLM)
         if (row == null || llmEngine.problem() != null) return null
-        localModelLock.lock()
+        lockModel()
         try {
             val model = llmEngine.load(models.file(row))
             return ProviderSession(LocalLlmProvider(model, "${LlamaEngine.RUNTIME}:${row.modelId}@${row.version}")) {
@@ -225,6 +241,8 @@ class AppContainer(context: Context) {
         database,
         ProviderFactory { if (preferences.aiMode.value == AiMode.OFF) null else openLocalModel() },
         workScheduler, summaryProgress, available = { localModelReady() },
+        processStartedAt = processStartedAt,
+        othersWaiting = { modelWaiters.get() > 0 },
     )
 
     /** Sends a summary's to-dos to Tasks when the person taps. */

@@ -29,6 +29,8 @@ object SummaryContract {
     const val PART_MAX_TOKENS = 900
     const val OVERVIEW_MAX_TOKENS = 300
     const val MAX_ITEMS = 8
+    /** Items per list in one part's answer, so a lecture's answer fits [PART_MAX_TOKENS]. */
+    const val PART_ITEMS = 5
     const val MAX_BRANCHES = 8
     private const val PART_BRANCHES = 3
     private const val LEAVES = 3
@@ -134,7 +136,7 @@ object SummaryContract {
             Rules:
             - overview: 2 to 4 sentences on what this part covers.
             ${sectionRules(type).replace("\n", "\n            ")}
-            - Each list has at most $MAX_ITEMS items. Leave a list empty rather than inventing items.
+            - Each list has at most $PART_ITEMS items. Leave a list empty rather than inventing items.
             - map: up to $PART_BRANCHES topics of this part, each with up to $LEAVES short points of at most 6 words.
             - ${languageRule(language)}
             Answer with JSON only.
@@ -174,7 +176,7 @@ object SummaryContract {
 
     private const val STRING_RULES =
         "string ::= \"\\\"\" ( [^\"\\\\\\x00-\\x1f] | \"\\\\\" ([\"\\\\/bfnrt] | \"u\" [0-9a-fA-F]{4}) )* \"\\\"\"\n" +
-            "ws ::= [ \\t\\n]{0,8}\n"
+            "ws ::= \" \"?\n"
 
     private fun key(name: String) = "\"\\\"$name\\\":\""
 
@@ -189,7 +191,7 @@ object SummaryContract {
                     SectionKind.REVISION_QUESTIONS -> "question"
                     else -> "string"
                 }
-                "${key(keys.getValue(kind))} ws ${list(item, MAX_ITEMS)}"
+                "${key(keys.getValue(kind))} ws ${list(item, PART_ITEMS)}"
             } +
             "${key("map")} ws ${list("branch", PART_BRANCHES)}"
         appendLine("root ::= \"{\" ws " + fields.joinToString(" ws \",\" ws ") + " ws \"}\"")
@@ -284,14 +286,28 @@ object SummaryContract {
         )
     }
 
-    /** Takes items from each list in turn (first of each, then second of each…) up to [max], then restores their order. */
+    /**
+     * Takes items from each list in turn (first of each, then second of each…) up to [max], then restores
+     * their order. With more parts than places, parts spread evenly over the recording go first, so a
+     * long recording is covered from start to end, not just its beginning.
+     */
     private fun <T> spread(lists: List<List<T>>, max: Int, key: (T) -> String): List<T> {
         val seen = mutableSetOf<String>()
         val picked = mutableListOf<Triple<Int, Int, T>>()
         val unique = lists.map { l -> l.filter { seen.add(key(it)) } }
+        val n = unique.size
+        val order = if (n <= max || max < 2) {
+            unique.indices.toList()
+        } else {
+            val even = (0 until max).map { (it.toLong() * (n - 1) / (max - 1)).toInt() }.distinct()
+            even + unique.indices.filter { it !in even }
+        }
         var round = 0
         while (picked.size < max && unique.any { round < it.size }) {
-            unique.forEachIndexed { p, l -> if (round < l.size && picked.size < max) picked += Triple(p, round, l[round]) }
+            for (p in order) {
+                val l = unique[p]
+                if (round < l.size && picked.size < max) picked += Triple(p, round, l[round])
+            }
             round++
         }
         return picked.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }

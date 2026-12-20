@@ -102,8 +102,15 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
             }
         }
         if (!isStopped) container.extraction.runPending(isStopped = { isStopped })
-        // Meeting summaries come after quick notes are transcribed and sorted.
-        if (!isStopped) container.summaries.runPending(isStopped = { isStopped })
+        // Meeting summaries come after quick notes are transcribed and sorted. When a summary steps aside
+        // for a new quick note, that note goes next, then the summary carries on (a few rounds at most).
+        var rounds = 0
+        while (!isStopped && rounds++ < 5) {
+            container.summaries.runPending(isStopped = { isStopped })
+            if (!container.summaries.steppedAside || isStopped) break
+            container.transcription.runPending(isStopped = { isStopped }) {}
+            if (!isStopped) container.extraction.runPending(isStopped = { isStopped })
+        }
         // Meaning search: vectors for new or edited records, when a search model is active.
         if (!isStopped) runCatching { container.search.embedPending(isStopped = { isStopped }) }
         return Result.success()

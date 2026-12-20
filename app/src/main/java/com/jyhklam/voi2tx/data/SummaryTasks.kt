@@ -29,19 +29,18 @@ class SummaryTasks(
         val summary = SummaryCodec.decode(row.summaryJson ?: error("No summary"))
         val todos = summary.items(SectionKind.TODOS)
         val todo = todos.getOrNull(index) ?: error("No such to-do")
-        todo.taskId?.takeIf { exists(it) }?.let { return@withTransaction it }
-
-        val meeting = db.meetingDao().get(captureId)
-        val capture = db.captureDao().capture(captureId)
-        val z = ZoneId.of(capture?.zone ?: zone())
-        val date = Instant.ofEpochMilli(capture?.capturedAt ?: meeting?.createdAt ?: 0L).atZone(z).toLocalDate()
-        val dueDate = todo.due?.let { SpokenDue.parse(it, date) }
-        val notes = buildList {
-            add("From meeting: ${meeting?.title.orEmpty()}, ${DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).format(date)}")
-            todo.owner?.let { add("Owner: $it") }
-            if (todo.due != null && dueDate == null) add("Due: ${todo.due}")
-        }.joinToString("\n")
-        val id = tasks.createTask(title = todo.text, notes = notes, due = dueDate?.let { Due(it) })
+        val (from, date) = from(captureId)
+        // Already in Tasks, perhaps from before "Write again": remember that task rather than add it twice.
+        val id = liveTask(todo, from) ?: run {
+            val dueDate = todo.due?.let { SpokenDue.parse(it, date) }
+            val notes = buildList {
+                add(from)
+                todo.owner?.let { add("Owner: $it") }
+                if (todo.due != null && dueDate == null) add("Due: ${todo.due}")
+            }.joinToString("\n")
+            tasks.createTask(title = todo.text, notes = notes, due = dueDate?.let { Due(it) })
+        }
+        if (todo.taskId == id) return@withTransaction id
         val updated = todos.toMutableList().also { it[index] = todo.copy(taskId = id) }
         // Remembering the task is not an edit by the person.
         dao.upsert(row.copy(summaryJson = SummaryCodec.encode(summary.copy(sections = summary.sections + (SectionKind.TODOS to updated)))))
@@ -51,15 +50,30 @@ class SummaryTasks(
     /** Adds every to-do not already in Tasks; returns how many were added. */
     suspend fun addAll(captureId: String): Int {
         val summary = dao.get(captureId)?.summaryJson?.let(SummaryCodec::decode) ?: return 0
-        val already = inTasks(summary)
+        val already = inTasks(captureId, summary)
         val todo = summary.items(SectionKind.TODOS).indices.filter { it !in already }
         todo.forEach { add(captureId, it) }
         return todo.size
     }
 
     /** Indexes of to-dos whose task still exists (open or done, not deleted). */
-    suspend fun inTasks(summary: MeetingSummary): Set<Int> =
-        summary.items(SectionKind.TODOS).withIndex().filter { (_, t) -> t.taskId != null && exists(t.taskId) }.map { it.index }.toSet()
+    suspend fun inTasks(captureId: String, summary: MeetingSummary): Set<Int> {
+        val from = from(captureId).first
+        return summary.items(SectionKind.TODOS).withIndex().filter { (_, t) -> liveTask(t, from) != null }.map { it.index }.toSet()
+    }
+
+    /** The "From meeting: <title>, <date>" line of this meeting's tasks, and the meeting's date. */
+    private suspend fun from(captureId: String): Pair<String, java.time.LocalDate> {
+        val meeting = db.meetingDao().get(captureId)
+        val capture = db.captureDao().capture(captureId)
+        val z = ZoneId.of(capture?.zone ?: zone())
+        val date = Instant.ofEpochMilli(capture?.capturedAt ?: meeting?.createdAt ?: 0L).atZone(z).toLocalDate()
+        return "From meeting: ${meeting?.title.orEmpty()}, ${DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).format(date)}" to date
+    }
+
+    /** The to-do's task if it still exists: the one it remembers, or a live task made from the same to-do of this meeting. */
+    private suspend fun liveTask(todo: com.jyhklam.voi2tx.domain.SummaryItem, from: String): String? =
+        todo.taskId?.takeIf { exists(it) } ?: db.knowledgeDao().liveTaskFrom(todo.text, from)
 
     private suspend fun exists(taskId: String): Boolean {
         val entry = db.knowledgeDao().entry(taskId) ?: return false

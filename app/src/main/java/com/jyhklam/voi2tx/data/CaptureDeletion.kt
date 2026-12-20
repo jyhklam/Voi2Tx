@@ -96,6 +96,8 @@ class CaptureDeletion(
                 dao.clearSourceText(id)
             }
         }
+        // A deleted meeting's summary (and its per-part results) goes with its words.
+        db.summaryDao().deleteForDeleted(now - UNDO_WINDOW_MILLIS)
         var removed = 0
         for (asset in dao.deletedAssets(now - UNDO_WINDOW_MILLIS)) {
             if (dao.markAssetRemoved(asset.id, now) == 0) continue

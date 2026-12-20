@@ -36,6 +36,18 @@ interface ProcessingDao {
     )
     fun quickNoteWaiting(now: Long): Boolean
 
+    /**
+     * True when a quick note (not a meeting) was queued for sorting at or after [since]. Only new ones
+     * count, so a note that can't be sorted right now never keeps a summary stepping aside.
+     */
+    @Query(
+        """
+        SELECT EXISTS (SELECT 1 FROM job j WHERE j.kind = 'EXTRACT' AND j.state IN ('WAITING', 'READY') AND j.createdAt >= :since
+            AND NOT EXISTS (SELECT 1 FROM meeting m WHERE m.captureId = j.captureId))
+        """,
+    )
+    suspend fun noteToSortSince(since: Long): Boolean
+
     /** Earliest time a retryable job of [kind] becomes due, for scheduling the next run. */
     @Query("SELECT MIN(nextAttemptAt) FROM job WHERE kind = :kind AND state = 'FAILED_RETRYABLE'")
     suspend fun nextRetryAt(kind: String): Long?

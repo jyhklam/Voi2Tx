@@ -1,3 +1,6 @@
+// The framework ExifInterface is reliable from API 24; minSdk is 26, so no extra library is needed.
+@file:Suppress("ExifInterface")
+
 package com.jyhklam.voi2tx.slides
 
 import android.content.ClipData
@@ -6,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -29,7 +34,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 /** A slides file that was saved: where it is and the name it was saved under. */
 data class SavedSlides(val uri: Uri, val name: String)
@@ -194,9 +198,14 @@ class SlidesExporter(
             var sample = 1
             while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_PHOTO) sample *= 2
             val decoded = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
-            val scale = MAX_PHOTO.toFloat() / max(decoded.width, decoded.height)
-            val bitmap = if (scale < 1f) {
-                Bitmap.createScaledBitmap(decoded, (decoded.width * scale).roundToInt(), (decoded.height * scale).roundToInt(), true).also { decoded.recycle() }
+            // Cameras often store a portrait photo sideways with an orientation tag; turn it upright.
+            val rotation = runCatching {
+                rotationOf(ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL))
+            }.getOrDefault(0)
+            val scale = (MAX_PHOTO.toFloat() / max(decoded.width, decoded.height)).coerceAtMost(1f)
+            val bitmap = if (scale < 1f || rotation != 0) {
+                val matrix = Matrix().apply { postScale(scale, scale); postRotate(rotation.toFloat()) }
+                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true).also { if (it !== decoded) decoded.recycle() }
             } else {
                 decoded
             }
@@ -212,5 +221,13 @@ class SlidesExporter(
         private const val MAX_TITLE = 120
         private const val MAX_PHOTO = 1920
         private const val JPEG_QUALITY = 85
+
+        /** Degrees to turn a photo by, from its EXIF orientation. */
+        fun rotationOf(orientation: Int): Int = when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90, ExifInterface.ORIENTATION_TRANSPOSE -> 90
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180
+            ExifInterface.ORIENTATION_ROTATE_270, ExifInterface.ORIENTATION_TRANSVERSE -> 270
+            else -> 0
+        }
     }
 }

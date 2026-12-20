@@ -326,14 +326,20 @@ class TranscriptionService(
             jobs.setCaptureState(captureId, CaptureState.SAVED.name)
             // Quick notes are sorted by the AI; meetings are never sorted, they get a summary instead.
             val isMeeting = db.meetingDao().isMeeting(captureId)
-            if (isMeeting) db.captureDao().insertJob(
-                JobEntity(
-                    id = UUID.randomUUID().toString(), captureId = captureId, kind = JobKind.SUMMARIZE.name,
-                    idempotencyKey = "summarize:$captureId:r1",
-                    state = JobState.WAITING.name, attempt = 0, leaseUntil = null, nextAttemptAt = null, errorCategory = null,
-                    inputRevision = 1, modelConfigRef = null, createdAt = clock(), updatedAt = clock(),
-                ),
-            )
+            // A summary is queued unless one is written, queued or retrying; one asked for too early was set aside.
+            val summaries = if (isMeeting) db.captureDao().jobsFor(captureId).filter { it.kind == JobKind.SUMMARIZE.name } else emptyList()
+            val settled = setOf(JobState.WAITING.name, JobState.READY.name, JobState.RUNNING.name, JobState.SUCCEEDED.name, JobState.FAILED_RETRYABLE.name)
+            if (isMeeting && summaries.none { it.state in settled }) {
+                val revision = (summaries.maxOfOrNull { it.inputRevision } ?: 0) + 1
+                db.captureDao().insertJob(
+                    JobEntity(
+                        id = UUID.randomUUID().toString(), captureId = captureId, kind = JobKind.SUMMARIZE.name,
+                        idempotencyKey = "summarize:$captureId:r$revision",
+                        state = JobState.WAITING.name, attempt = 0, leaseUntil = null, nextAttemptAt = null, errorCategory = null,
+                        inputRevision = revision, modelConfigRef = null, createdAt = clock(), updatedAt = clock(),
+                    ),
+                )
+            }
             if (!isMeeting) db.captureDao().insertJob(
                 JobEntity(
                     id = UUID.randomUUID().toString(), captureId = captureId, kind = JobKind.EXTRACT.name,

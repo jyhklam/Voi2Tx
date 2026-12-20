@@ -758,6 +758,7 @@
     <string name="slides_mistakes">May contain mistakes — check against the recording.</string>
     <string name="summary_intro">The phone writes an overview, the main points and to-dos from the transcript. It takes a few minutes and works offline.</string>
     <string name="summary_write">Write summary</string>
+    <string name="summary_after_transcript">The summary is written once the transcript is ready.</string>
     <string name="summary_waiting">Waiting to write the summary</string>
     <string name="summary_writing">Writing summary · part %1$d of %2$d</string>
     <string name="summary_writing_plain">Writing summary…</string>

@@ -137,6 +137,31 @@ class SummaryContractTest {
     }
 
     @Test
+    fun aLongRecordingIsCoveredFromStartToEnd() {
+        // 18 parts (a three-hour lecture): the 8 points and 8 branches come from across the whole recording.
+        val parts = List(18) { p -> partSummary(p, listOf("Point of part $p")) }
+        val m = SummaryContract.merge(MeetingType.MEETING, parts, null)
+        val from = m.items(SectionKind.KEY_POINTS).map { (it.fromMillis!! / 1000).toInt() }
+        assertEquals(8, from.size)
+        assertEquals(0, from.first())
+        assertEquals(17, from.last())
+        assertTrue(from.toString(), from.zipWithNext().all { (a, b) -> b - a in 2..3 })
+        assertEquals(listOf("Topic 0", "Topic 17"), listOf(m.map.first().topic, m.map.last().topic))
+    }
+
+    @Test
+    fun aPartAnswerAlwaysFitsItsOutputLimit() {
+        // Short lists per part and no runs of blank space keep a lecture's answer within PART_MAX_TOKENS.
+        val g = SummaryContract.partGrammar(MeetingType.LECTURE)
+        assertTrue(g, g.contains("{0,${SummaryContract.PART_ITEMS - 1}}"))
+        assertFalse(g, g.contains("{0,${SummaryContract.MAX_ITEMS - 1}}"))
+        assertTrue(g, g.contains("ws ::= \" \"?"))
+        assertTrue(SummaryContract.PART_ITEMS <= 5)
+        val sys = SummaryContract.partPrompt(MeetingType.LECTURE, SummaryLanguage.AS_SPOKEN, part, 3).system
+        assertTrue(sys, sys.contains("at most ${SummaryContract.PART_ITEMS} items"))
+    }
+
+    @Test
     fun mergeUsesTheOverviewWhenGiven() {
         val m = SummaryContract.merge(MeetingType.MEETING, listOf(partSummary(0, listOf("a")), partSummary(1, listOf("b"))), "Whole meeting.")
         assertEquals("Whole meeting.", m.overview)

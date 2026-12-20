@@ -99,6 +99,16 @@ interface KnowledgeDao {
     @Update suspend fun updateEntry(entry: EntryEntity)
     @Query("SELECT * FROM entry WHERE id = :id") suspend fun entry(id: String): EntryEntity?
     @Query("SELECT * FROM entry WHERE extractionKey = :key") suspend fun entryByExtractionKey(key: String): EntryEntity?
+
+    /** A live task titled [title] whose notes start with [notesStart] (a meeting to-do's task). */
+    @Query(
+        """
+        SELECT e.id FROM entry e JOIN task t ON t.entryId = e.id
+        WHERE e.type = 'TASK' AND e.deletedAt IS NULL AND e.title = :title AND substr(e.body, 1, length(:notesStart)) = :notesStart
+        ORDER BY e.createdAt LIMIT 1
+        """,
+    )
+    suspend fun liveTaskFrom(title: String, notesStart: String): String?
     @Query("$ENTRY_ROW WHERE e.id = :id") fun observeEntry(id: String): Flow<EntryRow?>
 
     @Query("$ENTRY_ROW WHERE e.deletedAt IS NULL AND e.id IN (SELECT entryId FROM entry_topic WHERE topicId = :topicId) ORDER BY e.createdAt DESC")

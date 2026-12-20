@@ -37,6 +37,10 @@ class SummaryService(
     private val onProgress: (SummaryRun?) -> Unit = {},
     /** Cheap check that a local model could run (AI on, model installed, engine works). */
     private val available: suspend () -> Boolean = { true },
+    /** When this app process started: a job still RUNNING from before was left by a killed process. */
+    private val processStartedAt: Long = 0,
+    /** True while someone else (the Assistant) is waiting for the on-phone model. */
+    private val othersWaiting: () -> Boolean = { false },
 ) {
     private val jobs = db.processingDao()
     private val dao = db.summaryDao()
@@ -56,7 +60,7 @@ class SummaryService(
             jobs.cancelJobs(captureId, JobKind.SUMMARIZE.name, now)
             val row = ensureRow(captureId)
             dao.upsert(row.copy(summaryJson = null, partsJson = "[]", partCount = 0, edited = false, transcriptVersion = null, searchText = "", updatedAt = now))
-            val revision = db.captureDao().jobsFor(captureId).count { it.kind == JobKind.SUMMARIZE.name } + 1
+            val revision = (db.captureDao().jobsFor(captureId).filter { it.kind == JobKind.SUMMARIZE.name }.maxOfOrNull { it.inputRevision } ?: 0) + 1
             db.captureDao().insertJob(
                 JobEntity(
                     id = UUID.randomUUID().toString(), captureId = captureId, kind = JobKind.SUMMARIZE.name,
@@ -92,10 +96,24 @@ class SummaryService(
         transcriptVersion = null, searchText = "", slidesUri = null, slidesName = null, createdAt = clock(), updatedAt = clock(),
     ).also { dao.upsert(it) }
 
+    /** True when the last [runPending] stopped early to let a quick note or the Assistant go first. */
+    @Volatile var steppedAside = false
+        private set
+
     /** Writes queued summaries until none are left or [isStopped]. Returns how many were finished. */
     suspend fun runPending(isStopped: () -> Boolean): Int = withContext(Dispatchers.IO) {
-        if (jobs.nextRunnable(JobKind.SUMMARIZE.name, clock()) == null) return@withContext 0
-        val session = runCatching { providers.open() }.getOrNull() ?: return@withContext 0
+        steppedAside = false
+        if (jobs.nextRunnable(JobKind.SUMMARIZE.name, clock(), processStartedAt) == null) return@withContext 0
+        val session = try {
+            providers.open()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // The model is there but would not load: the summary says so, with Try again.
+            claim()?.let { fail(it, if (e is OutOfMemoryError) "MEMORY" else "SUMMARY", retryable = true) }
+            scheduleRetry()
+            return@withContext 0
+        } ?: return@withContext 0
         var done = 0
         session.use { s ->
             while (!isStopped()) {
@@ -107,13 +125,17 @@ class SummaryService(
                 }
             }
         }
-        jobs.nextRetryAt(JobKind.SUMMARIZE.name)?.let { at -> scheduler.processQueue((at - clock()).coerceAtLeast(0)) }
+        scheduleRetry()
         done
+    }
+
+    private suspend fun scheduleRetry() {
+        jobs.nextRetryAt(JobKind.SUMMARIZE.name)?.let { at -> scheduler.processQueue((at - clock()).coerceAtLeast(0)) }
     }
 
     private suspend fun claim(): JobEntity? = db.withTransaction {
         val now = clock()
-        val job = jobs.nextRunnable(JobKind.SUMMARIZE.name, now) ?: return@withTransaction null
+        val job = jobs.nextRunnable(JobKind.SUMMARIZE.name, now, processStartedAt) ?: return@withTransaction null
         val claimed = job.copy(state = JobState.RUNNING.name, attempt = job.attempt + 1, leaseUntil = now + LEASE_MILLIS, updatedAt = now)
         jobs.updateJob(claimed)
         claimed
@@ -132,7 +154,8 @@ class SummaryService(
             // A summary exists (perhaps edited): only "Write again" replaces it.
             if (dao.get(captureId)?.summaryJson != null) return finish(job, JobState.SUCCEEDED, "EXISTS").let { Outcome.SKIPPED }
             val transcript = db.modelDao().latestTranscript(captureId)
-                ?: return finish(job, JobState.FAILED_PERMANENT, "NO_TRANSCRIPT").let { Outcome.SKIPPED }
+                // Asked for before the transcript exists: set aside; transcription queues a summary when it finishes.
+                ?: return finish(job, JobState.CANCELED, "NO_TRANSCRIPT").let { Outcome.SKIPPED }
             val lines = TranscriptLines.parse(transcript.segmentsJson, transcript.text)
             val type = runCatching { MeetingType.valueOf(meeting.type) }.getOrDefault(MeetingType.OTHER)
             val row = ensureRow(captureId)
@@ -146,8 +169,9 @@ class SummaryService(
             for (part in parts) {
                 if (part.index in done) continue
                 if (isStopped()) return requeue(job).let { Outcome.STOPPED }
-                if (!first && jobs.quickNoteWaiting(clock())) {
-                    // A quick note is waiting: step aside after this part, carry on later.
+                if (!first && (jobs.quickNoteWaiting(clock()) || jobs.noteToSortSince(job.updatedAt) || othersWaiting())) {
+                    // A quick note or the Assistant is waiting: step aside after this part, carry on later.
+                    steppedAside = true
                     requeue(job)
                     scheduler.processQueue()
                     return Outcome.STOPPED
@@ -207,29 +231,31 @@ class SummaryService(
     }
 
     /**
-     * One part: a bad answer is asked once more, then the part is skipped; a part too long for the
-     * model is cut in two and each half summarised.
+     * One part. Under the grammar a bad answer means it ran past the output limit, and greedy decoding
+     * would give the same answer again, so a bad or too-long part is cut in two and each half
+     * summarised; a half that still fails is skipped and named in the summary.
      */
     private suspend fun summarise(
         provider: LlmProvider, type: MeetingType, language: SummaryLanguage, part: SummaryPart, count: Int,
         lines: List<TranscriptLine>, isStopped: () -> Boolean, split: Boolean = true,
     ): MeetingSummary {
-        repeat(2) {
-            try {
-                return SummaryContract.parsePart(provider.complete(SummaryContract.partPrompt(type, language, part, count), isStopped), type, part)
-            } catch (_: SummaryInvalidException) {
-                // Asked once more; after that the part is skipped.
-            } catch (e: ProviderException) {
-                if (e.category != TOO_LONG) throw e
-                if (!split) return skipped(part)
-                val inPart = lines.filter { it.startMillis >= part.fromMillis && it.startMillis <= part.toMillis }
-                val halves = SummaryContract.parts(inPart, (partBudget / 2).coerceAtLeast(1)).map { it.copy(index = part.index) }
-                val results = halves.map { h -> summarise(provider, type, language, h, count, lines, isStopped, split = false) }
-                val written = results.filter { it.skippedParts.isEmpty() }
-                return if (written.isEmpty()) skipped(part) else SummaryContract.merge(type, written, null)
-            }
+        try {
+            return SummaryContract.parsePart(provider.complete(SummaryContract.partPrompt(type, language, part, count), isStopped), type, part)
+        } catch (_: SummaryInvalidException) {
+            // Cut off or malformed: split below.
+        } catch (e: ProviderException) {
+            if (e.category != TOO_LONG) throw e
         }
-        return skipped(part)
+        if (!split) return skipped(part)
+        val inPart = lines.filter { it.startMillis >= part.fromMillis && it.startMillis <= part.toMillis }
+        val halves = if (inPart.size >= 2) {
+            listOf(inPart.take(inPart.size / 2), inPart.drop(inPart.size / 2)).flatMap { SummaryContract.parts(it, partBudget) }
+        } else {
+            SummaryContract.parts(inPart, (partBudget / 2).coerceAtLeast(1))
+        }.map { it.copy(index = part.index) }
+        val results = halves.map { h -> summarise(provider, type, language, h, count, lines, isStopped, split = false) }
+        val written = results.filter { it.skippedParts.isEmpty() }
+        return if (written.isEmpty()) skipped(part) else SummaryContract.merge(type, written, null)
     }
 
     private fun skipped(part: SummaryPart) = MeetingSummary("", emptyMap(), emptyList(), skippedParts = listOf(part.index + 1))

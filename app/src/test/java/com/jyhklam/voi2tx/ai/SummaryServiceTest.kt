@@ -160,11 +160,91 @@ class SummaryServiceTest {
     }
 
     @Test
-    fun aBadAnswerIsRetriedOnceThenSkipped() = runBlocking {
+    fun aCutOffAnswerSplitsThePartAndKeepsBothHalves() = runBlocking {
+        meeting(lines = 9)
+        // A whole part's answer runs past the output limit and is cut off; a half fits.
+        provider.onPart = { n, user -> if (n == 2 && Regex("Line \\d").findAll(user).count() > 2) SummaryFake.part(n).dropLast(20) else SummaryFake.part(n) }
+        service.runPending { false }
+        assertEquals(listOf("part1", "part2", "part2", "part2", "part3", "overview"), provider.asked)
+        val s = SummaryCodec.decode(summary()!!.summaryJson!!)
+        assertEquals(emptyList<Int>(), s.skippedParts)
+    }
+
+    @Test
+    fun aRunLeftByAKilledProcessResumesAtOnce() = runBlocking {
+        meeting(lines = 3)
+        now = 50_000
+        db.processingDao().updateJob(job().copy(state = JobState.RUNNING.name, attempt = 1, leaseUntil = now + 1_000_000, updatedAt = 40_000))
+        val restarted = SummaryService(
+            db, ProviderFactory { ProviderSession(provider) }, scheduler, progress, clock = { now }, partBudget = 60, processStartedAt = 45_000,
+        )
+        assertEquals(1, restarted.runPending { false })
+        assertEquals(JobState.SUCCEEDED.name, job().state)
+    }
+
+    @Test
+    fun aModelThatFailsToLoadFailsTheJob() = runBlocking {
+        meeting(lines = 3)
+        val broken = SummaryService(db, ProviderFactory { throw OutOfMemoryError("load") }, scheduler, progress, clock = { now }, partBudget = 60)
+        assertEquals(0, broken.runPending { false })
+        assertEquals(JobState.FAILED_RETRYABLE.name, job().state)
+        assertEquals("MEMORY", job().errorCategory)
+    }
+
+    @Test
+    fun aWaitingTypedNoteMakesTheSummaryStepAside() = runBlocking {
+        meeting(lines = 9)
+        provider.onPart = { n, _ ->
+            if (n == 1) {
+                db.captureDao().insertCapture(CaptureEntity("q", "TEXT", "SAVED", 2, "UTC", "en", null, null, null, null, false, 2, 1, null))
+                db.captureDao().insertJob(JobEntity("jq", "q", JobKind.EXTRACT.name, "extract:q:r1", JobState.WAITING.name, 0, null, null, null, 1, null, now, now))
+            }
+            SummaryFake.part(n)
+        }
+        service.runPending { false }
+        assertEquals(listOf("part1"), provider.asked)
+        assertEquals(JobState.READY.name, job().state)
+    }
+
+    @Test
+    fun aNoteThatCannotBeSortedNowDoesNotHoldTheSummaryUp() = runBlocking {
+        meeting(lines = 9)
+        // Queued before this run and still waiting (sorting is off or its provider can't be reached).
+        db.captureDao().insertCapture(CaptureEntity("q", "TEXT", "SAVED", 2, "UTC", "en", null, null, null, null, false, 2, 1, null))
+        db.captureDao().insertJob(JobEntity("jq", "q", JobKind.EXTRACT.name, "extract:q:r1", JobState.WAITING.name, 0, null, null, null, 1, null, 2, 2))
+        service.runPending { false }
+        assertEquals(listOf("part1", "part2", "part3", "overview"), provider.asked)
+    }
+
+    @Test
+    fun anotherModelUserMakesTheSummaryStepAside() = runBlocking {
+        meeting(lines = 9)
+        val polite = SummaryService(
+            db, ProviderFactory { ProviderSession(provider) }, scheduler, progress, clock = { now }, partBudget = 60,
+            othersWaiting = { provider.asked.isNotEmpty() },
+        )
+        polite.runPending { false }
+        assertEquals(listOf("part1"), provider.asked)
+        assertEquals(JobState.READY.name, job().state)
+        assertTrue(polite.steppedAside)
+    }
+
+    @Test
+    fun aSummaryAskedForBeforeTheTranscriptWaitsForIt() = runBlocking {
+        meeting(lines = 3)
+        db.captureDao().deleteTranscripts("m")
+        service.runPending { false }
+        assertEquals(JobState.CANCELED.name, job().state)
+        assertEquals("NO_TRANSCRIPT", job().errorCategory)
+    }
+
+    @Test
+    fun aBadAnswerIsSplitThenSkipped() = runBlocking {
         meeting(lines = 9)
         provider.onPart = { n, _ -> if (n == 2) "not json" else SummaryFake.part(n) }
         service.runPending { false }
-        assertEquals(listOf("part1", "part2", "part2", "part3", "overview"), provider.asked)
+        // Greedy decoding gives the same answer twice, so the part is cut in two instead of asked again.
+        assertEquals(listOf("part1", "part2", "part2", "part2", "part3", "overview"), provider.asked)
         val s = SummaryCodec.decode(summary()!!.summaryJson!!)
         assertEquals(listOf(2), s.skippedParts)
         assertEquals(JobState.SUCCEEDED.name, job().state)

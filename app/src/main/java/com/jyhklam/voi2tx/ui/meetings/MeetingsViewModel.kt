@@ -211,9 +211,13 @@ class MeetingsViewModel(
 
     private val making = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
 
+    /** Slides just made, per meeting, until the person has seen the "Slides saved" message. */
+    private val made = kotlinx.coroutines.flow.MutableStateFlow<Map<String, SavedSlides>>(emptyMap())
+    private val slidesState = combine(making, made) { mk, md -> mk to md }
+
     /** The Summary tab's state: the summary, its job and progress, to-dos in Tasks and the last slides file. */
     fun summaryUi(id: String): Flow<SummaryUi> =
-        combine(summaries.observe(id), summaries.observeJob(id), summaryProgress.current, transcription.observeTranscripts(id), making) { row, job, run, versions, mk ->
+        combine(summaries.observe(id), summaries.observeJob(id), summaryProgress.current, transcription.observeTranscripts(id), slidesState) { row, job, run, versions, (mk, md) ->
             val summary = row?.summaryJson?.let { runCatching { SummaryCodec.decode(it) }.getOrNull() }
             val latest = versions.maxOfOrNull { it.version }
             val written = row?.transcriptVersion
@@ -224,10 +228,11 @@ class MeetingsViewModel(
                 language = row?.language?.let { runCatching { SummaryLanguage.valueOf(it) }.getOrNull() } ?: SummaryLanguage.AS_SPOKEN,
                 edited = row?.edited == true,
                 transcriptChanged = summary != null && written != null && latest != null && written < latest,
-                inTasks = summary?.let { summaryTasks.inTasks(it) } ?: emptySet(),
+                inTasks = summary?.let { summaryTasks.inTasks(id, it) } ?: emptySet(),
                 slides = row?.slidesUri?.let(Uri::parse)?.let { uri -> row.slidesName?.takeIf { slides.isAvailable(uri, it) }?.let { SavedSlides(uri, it) } },
                 needsModel = !summaries.canWrite(),
                 making = id in mk,
+                justMade = md[id],
             )
         }.flowOn(Dispatchers.IO)
 
@@ -245,7 +250,8 @@ class MeetingsViewModel(
                     if (id in making.value) return@launch
                     making.value += id
                     try {
-                        slides.make(id)
+                        val saved = slides.make(id)
+                        made.value += id to saved
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -255,6 +261,7 @@ class MeetingsViewModel(
                     }
                 }
                 SummaryAction.Share, SummaryAction.Open, SummaryAction.OpenAiSettings -> Unit
+                SummaryAction.SlidesSeen -> made.value -= id
             }
         }
     }

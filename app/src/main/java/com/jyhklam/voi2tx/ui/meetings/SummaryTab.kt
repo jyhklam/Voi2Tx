@@ -25,12 +25,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +66,8 @@ data class SummaryUi(
     /** No on-phone model can write a summary (AI off, none installed, or it can't run here). */
     val needsModel: Boolean = false,
     val making: Boolean = false,
+    /** Slides just made, until the person has seen the "Slides saved" message. */
+    val justMade: SavedSlides? = null,
 )
 
 /** What the person did on the Summary tab. */
@@ -83,6 +83,7 @@ sealed interface SummaryAction {
     data object Open : SummaryAction
     data object OpenAiSettings : SummaryAction
     data object TryAgain : SummaryAction
+    data object SlidesSeen : SummaryAction
 }
 
 @Composable
@@ -105,12 +106,6 @@ fun SummaryTab(meeting: Meeting, ui: SummaryUi, onAction: (SummaryAction) -> Uni
     var offerWriteAgain by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<SectionKind?>(null) }
     var editingOverview by remember { mutableStateOf(false) }
-    var showSaved by rememberSaveable { mutableStateOf(false) }
-    var wasMaking by remember { mutableStateOf(ui.making) }
-    LaunchedEffect(ui.making) {
-        if (wasMaking && !ui.making && ui.slides != null) showSaved = true
-        wasMaking = ui.making
-    }
     val writeAgain = { if (ui.edited) confirmWriteAgain = true else onAction(SummaryAction.WriteAgain) }
     val summary = ui.summary
     val writing = ui.job == JobState.RUNNING || ui.run != null
@@ -130,12 +125,14 @@ fun SummaryTab(meeting: Meeting, ui: SummaryUi, onAction: (SummaryAction) -> Uni
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             }
-            waiting -> Text(stringResource(R.string.summary_waiting), style = MaterialTheme.typography.bodyLarge)
             summary == null && ui.needsModel -> NeedsModel(onAction)
+            waiting -> Text(stringResource(R.string.summary_waiting), style = MaterialTheme.typography.bodyLarge)
             summary == null && (ui.job == JobState.FAILED_RETRYABLE || ui.job == JobState.FAILED_PERMANENT) -> {
                 Text(stringResource(R.string.summary_failed), style = MaterialTheme.typography.bodyLarge)
                 Button(onClick = { onAction(SummaryAction.TryAgain) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.retry)) }
             }
+            summary == null && meeting.sttState != JobState.SUCCEEDED ->
+                Text(stringResource(R.string.summary_after_transcript), color = MaterialTheme.colorScheme.onSurfaceVariant)
             summary == null -> {
                 Text(stringResource(R.string.summary_intro), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LanguageChoice(ui.language) { onAction(SummaryAction.SetLanguage(it)) }
@@ -157,7 +154,8 @@ fun SummaryTab(meeting: Meeting, ui: SummaryUi, onAction: (SummaryAction) -> Uni
             val order = meeting.type.sections() + SectionKind.entries.filter { it !in meeting.type.sections() }
             for (kind in order) {
                 val items = summary.items(kind)
-                if (items.isEmpty()) continue
+                // The type's own sections always show, so an empty one can be added to.
+                if (items.isEmpty() && kind !in meeting.type.sections()) continue
                 HorizontalDivider()
                 SectionHeader(sectionTitle(kind)) { editing = kind }
                 items.forEachIndexed { i, item -> Item(kind, item, i, i in ui.inTasks, onAction) }
@@ -213,19 +211,14 @@ fun SummaryTab(meeting: Meeting, ui: SummaryUi, onAction: (SummaryAction) -> Uni
             dismissButton = { TextButton(onClick = { offerWriteAgain = false }) { Text(stringResource(R.string.not_now)) } },
         )
     }
-    if (showSaved) {
-        val s = ui.slides
-        if (s == null) {
-            showSaved = false
-        } else {
-            AlertDialog(
-                onDismissRequest = { showSaved = false },
-                title = { Text(stringResource(R.string.slides_saved)) },
-                text = { Text(stringResource(R.string.slides_saved_body, s.name)) },
-                confirmButton = { TextButton(onClick = { showSaved = false; onAction(SummaryAction.Share) }) { Text(stringResource(R.string.share)) } },
-                dismissButton = { TextButton(onClick = { showSaved = false; onAction(SummaryAction.Open) }) { Text(stringResource(R.string.slides_open)) } },
-            )
-        }
+    ui.justMade?.let { s ->
+        AlertDialog(
+            onDismissRequest = { onAction(SummaryAction.SlidesSeen) },
+            title = { Text(stringResource(R.string.slides_saved)) },
+            text = { Text(stringResource(R.string.slides_saved_body, s.name)) },
+            confirmButton = { TextButton(onClick = { onAction(SummaryAction.Share); onAction(SummaryAction.SlidesSeen) }) { Text(stringResource(R.string.share)) } },
+            dismissButton = { TextButton(onClick = { onAction(SummaryAction.Open); onAction(SummaryAction.SlidesSeen) }) { Text(stringResource(R.string.slides_open)) } },
+        )
     }
     if (summary != null) {
         editing?.let { kind ->

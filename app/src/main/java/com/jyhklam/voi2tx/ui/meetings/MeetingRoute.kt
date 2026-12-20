@@ -84,10 +84,10 @@ fun MeetingRoute(
         summary = summary,
         onSummary = { action ->
             when (action) {
-                SummaryAction.Share -> summary.slides?.let { s ->
+                SummaryAction.Share -> (summary.justMade ?: summary.slides)?.let { s ->
                     runCatching { context.startActivity(Intent.createChooser(vm.slides.shareIntent(s), s.name)) }
                 }
-                SummaryAction.Open -> summary.slides?.let { s ->
+                SummaryAction.Open -> (summary.justMade ?: summary.slides)?.let { s ->
                     try {
                         context.startActivity(vm.slides.openIntent(s))
                     } catch (e: ActivityNotFoundException) {

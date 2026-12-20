@@ -103,6 +103,19 @@ class TranscriptionServiceTest {
     }
 
     @Test
+    fun aSummaryAskedForTooEarlyIsQueuedAgainOnceTranscribed() = runBlocking {
+        installModel()
+        val meeting = recordMeeting()
+        // "Write summary" was tapped before the transcript existed: that job was set aside.
+        db.captureDao().insertJob(
+            com.jyhklam.voi2tx.data.db.JobEntity("early", meeting, JobKind.SUMMARIZE.name, "summarize:$meeting:r1", JobState.CANCELED.name, 1, null, null, "NO_TRANSCRIPT", 1, null, 1, 1),
+        )
+        stt.runPending({ false })
+        val summaries = db.captureDao().jobsFor(meeting).filter { it.kind == JobKind.SUMMARIZE.name }
+        assertEquals(listOf(JobState.CANCELED.name, JobState.WAITING.name), summaries.sortedBy { it.inputRevision }.map { it.state })
+    }
+
+    @Test
     fun aLongMeetingKeepsMoreThanAQuickNote() = runBlocking {
         installModel()
         engine.text = "a".repeat(150_000)

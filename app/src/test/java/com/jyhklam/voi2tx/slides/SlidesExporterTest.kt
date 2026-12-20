@@ -127,6 +127,15 @@ class SlidesExporterTest {
     }
 
     @Test
+    fun photosAreTurnedTheWayTheCameraHeldThem() {
+        assertEquals(0, SlidesExporter.rotationOf(android.media.ExifInterface.ORIENTATION_NORMAL))
+        assertEquals(90, SlidesExporter.rotationOf(android.media.ExifInterface.ORIENTATION_ROTATE_90))
+        assertEquals(180, SlidesExporter.rotationOf(android.media.ExifInterface.ORIENTATION_ROTATE_180))
+        assertEquals(270, SlidesExporter.rotationOf(android.media.ExifInterface.ORIENTATION_ROTATE_270))
+        assertEquals(0, SlidesExporter.rotationOf(android.media.ExifInterface.ORIENTATION_UNDEFINED))
+    }
+
+    @Test
     fun shareIntentCarriesTheFile() {
         val saved = SavedSlides(Uri.parse("content://test/a.pptx"), "a.pptx")
         val share = exporter.shareIntent(saved)

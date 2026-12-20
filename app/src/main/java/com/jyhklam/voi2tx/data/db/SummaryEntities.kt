@@ -53,4 +53,8 @@ interface SummaryDao {
 
     @Query("UPDATE meeting_summary SET slidesUri = :uri, slidesName = :name, updatedAt = :now WHERE captureId = :captureId")
     suspend fun setSlides(captureId: String, uri: String?, name: String?, now: Long)
+
+    /** Removes the summaries of meetings deleted at or before [cutoff] (after the Undo time). */
+    @Query("DELETE FROM meeting_summary WHERE captureId IN (SELECT id FROM capture WHERE deletedAt IS NOT NULL AND deletedAt <= :cutoff)")
+    suspend fun deleteForDeleted(cutoff: Long): Int
 }

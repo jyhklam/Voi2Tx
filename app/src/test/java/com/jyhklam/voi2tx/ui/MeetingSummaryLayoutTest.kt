@@ -3,6 +3,7 @@ package com.jyhklam.voi2tx.ui
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -75,6 +76,36 @@ class MeetingSummaryLayoutTest {
         compose.onNodeWithText("Summaries need the on-phone AI model", substring = true).assertExists()
         compose.onNodeWithText("Open AI settings").performClick()
         assertEquals(listOf<SummaryAction>(SummaryAction.OpenAiSettings), actions)
+    }
+
+    @Test
+    fun needsModelIsSaidEvenWhileWaiting() {
+        page(SummaryUi(job = JobState.WAITING, needsModel = true))
+        compose.onNodeWithText("Summaries need the on-phone AI model", substring = true).assertExists()
+        compose.onNodeWithText("Open AI settings").assertExists()
+    }
+
+    @Test
+    fun noWriteButtonBeforeTheTranscript() {
+        page(SummaryUi(), weekly.copy(sttState = JobState.RUNNING))
+        compose.onNodeWithText("Write summary").assertDoesNotExist()
+        compose.onNodeWithText("The summary is written once the transcript is ready", substring = true).assertExists()
+    }
+
+    @Test
+    fun anEmptySectionCanStillBeAddedTo() {
+        page(SummaryUi(summary = meetingSummary.copy(sections = meetingSummary.sections - SectionKind.DECISIONS)))
+        compose.onNodeWithText("Decisions").performScrollTo().assertExists()
+        compose.onNode(hasContentDescription("Edit Decisions")).performScrollTo().assertExists()
+    }
+
+    @Test
+    fun newSlidesOfferShareAndOpen() {
+        val made = SavedSlides(Uri.parse("content://x/2"), "Weekly sync 2026-12-20.pptx")
+        page(SummaryUi(summary = meetingSummary, justMade = made))
+        compose.onNodeWithText("Slides saved").assertExists()
+        inDialog("Share").performClick()
+        assertEquals(listOf(SummaryAction.Share, SummaryAction.SlidesSeen), actions)
     }
 
     @Test
