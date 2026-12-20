@@ -5,6 +5,7 @@ import com.jyhklam.voi2tx.data.db.CaptureEntity
 import com.jyhklam.voi2tx.data.db.JobEntity
 import com.jyhklam.voi2tx.data.db.LocationEntity
 import com.jyhklam.voi2tx.data.db.MediaAssetEntity
+import com.jyhklam.voi2tx.data.db.MeetingEntity
 import com.jyhklam.voi2tx.domain.Capture
 import com.jyhklam.voi2tx.domain.CaptureKind
 import com.jyhklam.voi2tx.domain.CaptureState
@@ -12,6 +13,7 @@ import com.jyhklam.voi2tx.domain.EntryType
 import com.jyhklam.voi2tx.domain.JobKind
 import com.jyhklam.voi2tx.domain.JobState
 import com.jyhklam.voi2tx.domain.LocationProvenance
+import com.jyhklam.voi2tx.domain.MeetingType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.io.File
@@ -37,6 +39,8 @@ class CaptureRepository(
     private val zone: () -> String = { ZoneId.systemDefault().id },
     /** Called after a capture is saved; files captures made inside a topic or entry. */
     private val onSaved: suspend (captureId: String, fileAs: EntryType?) -> Unit = { _, _ -> },
+    /** The name of a meeting type in the person's language, for default meeting titles. */
+    private val meetingLabel: (MeetingType) -> String = MeetingTitles::englishLabel,
 ) {
 
     fun observeRecent(limit: Int = 50): Flow<List<Capture>> = dao.observeRecent(limit).map { rows -> rows.map { it.toCapture() } }
@@ -98,13 +102,16 @@ class CaptureRepository(
      * Records the capture and its audio file reference *before* any audio is written, so a crash
      * mid-recording still leaves a row that can be recovered on the next start.
      */
-    suspend fun beginVoiceCapture(topicId: String? = null, entryId: String? = null): Pair<String, File> {
+    suspend fun beginVoiceCapture(topicId: String? = null, entryId: String? = null, meeting: NewMeeting? = null): Pair<String, File> {
         val now = clock()
         val id = UUID.randomUUID().toString()
         val relativePath = "pending/$id.aac"
         val file = storage.resolve(StorageRoot.RECORDINGS, relativePath)
+        // A meeting's recording is kept until the meeting is deleted (never removed by retention).
         val asset = newAsset(id, "AUDIO", StorageRoot.RECORDINGS, relativePath, "audio/aac", status = "RECORDING")
-        dao.insertCaptureWithAsset(newCapture(id, CaptureKind.VOICE, CaptureState.RECORDING, now, null, topicId, entryId), asset)
+            .copy(isProtected = meeting != null)
+        val meetingRow = meeting?.let { MeetingEntity(id, it.type.name, MeetingTitles.clean(it.title, it.type, now, meetingLabel), now, now, 0) }
+        dao.insertCaptureWithAsset(newCapture(id, CaptureKind.VOICE, CaptureState.RECORDING, now, null, topicId, entryId), asset, meetingRow)
         return id to file
     }
 

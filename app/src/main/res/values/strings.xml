@@ -703,4 +703,7 @@
     <string name="bench_result_stt">%1$s: %2$.1f× real time (load %3$d ms, run %4$d ms)</string>
     <string name="bench_result_llm">%1$s: %2$.1f characters a second (load %3$d ms, run %4$d ms)</string>
     <string name="bench_result_embed">%1$s: %2$.1f sentences a second (load %3$d ms, run %4$d ms)</string>
+    <string name="meeting_type_meeting">Meeting</string>
+    <string name="meeting_type_lecture">Lecture</string>
+    <string name="meeting_type_other">Other</string>
 </resources>

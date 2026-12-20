@@ -139,6 +139,9 @@ interface MeetingDao {
         touchForMark(id, now)
     }
 
+    @Query("UPDATE meeting SET updatedAt = :now WHERE captureId = :captureId")
+    suspend fun touchMeeting(captureId: String, now: Long)
+
     @Query("DELETE FROM meeting_mark WHERE id = :id")
     suspend fun deleteMark(id: String)
 }

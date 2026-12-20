@@ -45,10 +45,14 @@ interface CaptureDao {
     suspend fun insertAsset(asset: MediaAssetEntity)
 
     @Transaction
-    suspend fun insertCaptureWithAsset(capture: CaptureEntity, asset: MediaAssetEntity) {
+    suspend fun insertCaptureWithAsset(capture: CaptureEntity, asset: MediaAssetEntity, meeting: MeetingEntity? = null) {
         insertCapture(capture)
         insertAsset(asset)
+        if (meeting != null) insertMeeting(meeting)
     }
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertMeeting(meeting: MeetingEntity)
 
     @Query(
         """

@@ -163,11 +163,22 @@ class AppContainer(context: Context) {
                 ?.let { com.jyhklam.voi2tx.diagnostics.Loaded("${it.modelId}@${it.version}", llmEngine.loadEmbedder(models.file(it))) }
         },
     )
+    /** Meeting type names in the person's language, for default meeting titles. */
+    private val meetingLabel: (com.jyhklam.voi2tx.domain.MeetingType) -> String = { type ->
+        context.getString(
+            when (type) {
+                com.jyhklam.voi2tx.domain.MeetingType.MEETING -> com.jyhklam.voi2tx.R.string.meeting_type_meeting
+                com.jyhklam.voi2tx.domain.MeetingType.LECTURE -> com.jyhklam.voi2tx.R.string.meeting_type_lecture
+                com.jyhklam.voi2tx.domain.MeetingType.OTHER -> com.jyhklam.voi2tx.R.string.meeting_type_other
+            },
+        )
+    }
+    val meetings = com.jyhklam.voi2tx.data.MeetingRepository(database, storage, label = meetingLabel)
     val captures = CaptureRepository(database.captureDao(), storage, onSaved = { id, type ->
         if (type == EntryType.TASK) tasks.fileCaptureAsTask(id) else knowledge.fileContextCapture(id, type ?: EntryType.NOTE)
         // Voice goes to speech-to-text; text goes straight to AI sorting (a no-op while AI is off).
         workScheduler.processQueue()
-    })
+    }, meetingLabel = meetingLabel)
 
     /** The provider the person chose, or null while AI sorting is off or not set up. */
     private suspend fun openProvider(): ProviderSession? = when (preferences.aiMode.value) {
