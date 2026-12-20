@@ -151,7 +151,7 @@ class RecordingService : Service() {
             releaseRecorder()
             val duration = active.elapsedMillis()
             RecordingController.set(RecordingState.Saved(active.captureId, duration, meeting = active.meeting))
-        meetingTitle = null
+            meetingTitle = null
             (application as Voi2TxApp).appScope.launch {
                 repository.finishVoiceCapture(active.captureId, duration, interrupted = true)
             }

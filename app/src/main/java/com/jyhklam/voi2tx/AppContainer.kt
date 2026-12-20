@@ -185,6 +185,11 @@ class AppContainer(context: Context) {
         com.jyhklam.voi2tx.recording.MeetingMarks.positionOf(com.jyhklam.voi2tx.recording.RecordingController.state.value)
     }
 
+    /** Meeting playback; main thread, and it carries on with the screen off. */
+    val meetingPlayer by lazy {
+        com.jyhklam.voi2tx.playback.MeetingPlayer(context, preferences, meetings, kotlinx.coroutines.MainScope())
+    }
+
     /** The provider the person chose, or null while AI sorting is off or not set up. */
     private suspend fun openProvider(): ProviderSession? = when (preferences.aiMode.value) {
         AiMode.OFF -> null

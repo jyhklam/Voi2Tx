@@ -9,6 +9,8 @@
     <!-- Network is used only to download speech-to-text models the user chooses (HTTPS, pinned hashes). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Meeting playback keeps going with the screen off, with a media notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Reminders: re-set alarms after a restart; exact timing when the user allows it. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -106,6 +108,18 @@
             android:name=".recording.RecordingService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- Exported so the media notification and lock screen can control playback; the service accepts
+             only this app, the media notification and trusted system controllers. -->
+        <service
+            android:name=".playback.MeetingPlaybackService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
 
         <!-- WorkManager runs model downloads and long transcriptions as a data-sync foreground service. -->
         <service

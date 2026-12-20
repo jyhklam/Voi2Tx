@@ -39,6 +39,28 @@ object RecordingController {
     @Volatile
     var playingCaptureId: String? = null
 
+    private var playbackOwner: Any? = null
+    private var stopPlaybackOwner: (() -> Unit)? = null
+
+    /** A player starts: any other player stops first, so only one recording plays at a time. */
+    @Synchronized
+    fun claimPlayback(owner: Any, captureId: String, stop: () -> Unit) {
+        val previous = playbackOwner
+        val stopPrevious = stopPlaybackOwner
+        if (previous != null && previous !== owner) stopPrevious?.invoke()
+        playbackOwner = owner
+        stopPlaybackOwner = stop
+        playingCaptureId = captureId
+    }
+
+    @Synchronized
+    fun releasePlayback(owner: Any) {
+        if (playbackOwner !== owner) return
+        playbackOwner = null
+        stopPlaybackOwner = null
+        playingCaptureId = null
+    }
+
     fun isInUse(captureId: String): Boolean = isRecording(captureId) || playingCaptureId == captureId
 
     internal fun set(state: RecordingState) {

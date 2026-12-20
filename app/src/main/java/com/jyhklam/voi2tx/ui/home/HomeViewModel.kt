@@ -154,7 +154,7 @@ class HomeViewModel(
         val path = capture.audioRelativePath ?: return
         val file = runCatching { repository.resolveRecording(path) }.getOrNull() ?: return
         if (!file.exists()) return
-        com.jyhklam.voi2tx.recording.RecordingController.playingCaptureId = capture.id
+        com.jyhklam.voi2tx.recording.RecordingController.claimPlayback(this, capture.id) { stopPlayback() }
         val mp = MediaPlayer()
         mediaPlayer = mp
         runCatching {
@@ -188,7 +188,7 @@ class HomeViewModel(
         mediaPlayer = null
         _playingId.value = null
         _player.value = null
-        com.jyhklam.voi2tx.recording.RecordingController.playingCaptureId = null
+        com.jyhklam.voi2tx.recording.RecordingController.releasePlayback(this)
     }
 
     fun linkedCounts(captureId: String, then: (LinkedCounts) -> Unit) {
