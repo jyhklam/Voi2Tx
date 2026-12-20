@@ -387,6 +387,7 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                             exporter = container.exporter,
                             onBack = ::back,
                             modifier = m,
+                            meetingAudioBytes = { container.database.meetingDao().meetingAudioBytes() },
                         )
                         route == "privacy" -> com.jyhklam.voi2tx.ui.security.PrivacyScreen(
                             activity = context as androidx.fragment.app.FragmentActivity,

@@ -11,6 +11,7 @@ import com.jyhklam.voi2tx.data.TaskRepository
 import com.jyhklam.voi2tx.data.createFromSchema
 import com.jyhklam.voi2tx.data.db.CaptureEntity
 import com.jyhklam.voi2tx.data.db.JobEntity
+import com.jyhklam.voi2tx.data.db.MeetingEntity
 import com.jyhklam.voi2tx.data.db.MediaAssetEntity
 import com.jyhklam.voi2tx.data.db.ModelInventoryEntity
 import com.jyhklam.voi2tx.data.db.SearchDocEntity
@@ -150,6 +151,32 @@ class BackupRestoreTest {
         assertEquals("PENDING", audio.status)
         assertTrue(b.roots.resolve(StorageRoot.RECORDINGS, audio.path).readBytes().contentEquals(AUDIO))
         assertEquals("REMOVED", b.db.captureDao().assetsFor("photo").single().status)
+    }
+
+    @Test
+    fun meetingRecordingsAreKeptEvenWithoutAudio() = runBlocking {
+        fill(a)
+        val dao = a.db.captureDao()
+        dao.insertCapture(CaptureEntity("meet", "VOICE", "SAVED", 1, "UTC", "en", null, null, null, 3_600_000, false, 1, 1, null))
+        a.roots.resolve(StorageRoot.RECORDINGS, "pending/meet.aac").apply { parentFile?.mkdirs(); writeBytes(AUDIO) }
+        dao.insertAsset(MediaAssetEntity("meet-a", "meet", "AUDIO", "RECORDINGS", "pending/meet.aac", "audio/aac", AUDIO.size.toLong(), 3_600_000, "PENDING", true, null, null, null))
+        dao.insertJob(
+            JobEntity("meet-job", "meet", "TRANSCRIBE", "transcribe:meet", "WAITING", 0, leaseUntil = null, nextAttemptAt = null, errorCategory = null,
+                inputRevision = 1, modelConfigRef = null, createdAt = 1, updatedAt = 1),
+        )
+        a.db.meetingDao().insert(MeetingEntity("meet", "MEETING", "Board", 1, 1, 0))
+        assertEquals(AUDIO.size.toLong(), a.db.meetingDao().meetingAudioBytes())
+
+        val zip = backup(a, BackupOptions(photos = false, audio = false))
+        restoreService(b).prepare { ByteArrayInputStream(zip) }
+        swap(b)
+
+        val meetAudio = b.db.captureDao().assetsFor("meet").single()
+        assertEquals("PENDING", meetAudio.status)
+        assertTrue(b.roots.resolve(StorageRoot.RECORDINGS, meetAudio.path).readBytes().contentEquals(AUDIO))
+        assertEquals("WAITING", b.db.captureDao().jobsFor("meet").single { it.kind == "TRANSCRIBE" }.state)
+        assertTrue(b.db.meetingDao().isMeeting("meet"))
+        assertEquals("REMOVED", b.db.captureDao().assetsFor("voice").single().status)
     }
 
     @Test

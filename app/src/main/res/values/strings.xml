@@ -553,6 +553,7 @@
     <string name="backup_warning">The backup ZIP is not encrypted. Anyone who gets the file can read your notes, transcripts and photos. Keep it somewhere safe.</string>
     <string name="backup_include_photos">Include photos</string>
     <string name="backup_include_audio">Include recordings (larger file)</string>
+    <string name="backup_meetings_always">Meeting recordings are always included (%1$s)</string>
     <string name="backup_excludes">Never included: AI models, search data (rebuilt after a restore), caches, logs and your AI provider key.</string>
     <string name="backup_create">Create backup…</string>
     <string name="backup_working">Creating the backup…</string>

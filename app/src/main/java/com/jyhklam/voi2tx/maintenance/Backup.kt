@@ -14,7 +14,7 @@ import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/** What a backup holds besides the database (Database spec §5). Photos by default, audio when asked. */
+/** What a backup holds besides the database (Database spec §5). Photos by default, audio when asked; meeting audio always. */
 data class BackupOptions(val photos: Boolean = true, val audio: Boolean = false)
 
 data class BackupSummary(val bytesWritten: Long, val files: Int, val counts: Map<String, Int>, val missing: Int)
@@ -130,16 +130,15 @@ class BackupWriter(
             val schema = sql.version
             val counts = BackupFormat.COUNTED.mapValues { (_, q) -> sql.rawQuery(q, null).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 } }
             val kinds = buildList { if (options.photos) add("'PHOTO'"); if (options.audio) add("'AUDIO'") }
-            val media = if (kinds.isEmpty()) {
-                emptyList()
-            } else {
-                sql.rawQuery(
-                    "SELECT id, root, path, kind, captureId FROM media_asset WHERE removedAt IS NULL AND path != '' " +
-                        "AND status NOT IN ('PREPARING', 'RECORDING') AND kind IN (${kinds.joinToString()}) ORDER BY id",
-                    null,
-                ).use { c ->
-                    buildList { while (c.moveToNext()) add(MediaRow(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4))) }
-                }
+            // Meeting recordings are always kept: the audio is the record of a meeting or lecture.
+            val chosen = if (kinds.isEmpty()) "0" else "kind IN (${kinds.joinToString()})"
+            val media = sql.rawQuery(
+                "SELECT id, root, path, kind, captureId FROM media_asset WHERE removedAt IS NULL AND path != '' " +
+                    "AND status NOT IN ('PREPARING', 'RECORDING') AND ($chosen OR (kind = 'AUDIO' AND captureId IN " +
+                    "(SELECT captureId FROM meeting))) ORDER BY id",
+                null,
+            ).use { c ->
+                buildList { while (c.moveToNext()) add(MediaRow(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4))) }
             }
             return Prepared(schema, counts + ("photos" to media.count { it.kind == "PHOTO" }) + ("recordings" to media.count { it.kind == "AUDIO" }), media)
         } finally {

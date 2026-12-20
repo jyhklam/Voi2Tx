@@ -103,6 +103,13 @@ interface MeetingDao {
     @Query("SELECT EXISTS (SELECT 1 FROM meeting WHERE captureId = :captureId)")
     suspend fun isMeeting(captureId: String): Boolean
 
+    /** Bytes of live meeting recordings; backups always carry them. */
+    @Query(
+        "SELECT IFNULL(SUM(a.bytes), 0) FROM media_asset a JOIN meeting m ON m.captureId = a.captureId " +
+            "WHERE a.kind = 'AUDIO' AND a.removedAt IS NULL AND a.path != ''",
+    )
+    suspend fun meetingAudioBytes(): Long
+
     @Query("UPDATE meeting SET title = :title, type = :type, updatedAt = :now WHERE captureId = :captureId")
     suspend fun rename(captureId: String, title: String, type: String, now: Long)
 

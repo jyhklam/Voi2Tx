@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,12 +70,14 @@ fun BackupScreen(
     exporter: Exporter,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    meetingAudioBytes: suspend () -> Long = { 0L },
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var photos by rememberSaveable { mutableStateOf(true) }
     var audio by rememberSaveable { mutableStateOf(false) }
+    val meetingBytes by produceState(0L) { value = meetingAudioBytes() }
     var busy by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -181,6 +184,13 @@ fun BackupScreen(
                 Text(stringResource(R.string.backup_warning), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 SwitchRow(stringResource(R.string.backup_include_photos), photos) { photos = it }
                 SwitchRow(stringResource(R.string.backup_include_audio), audio) { audio = it }
+                if (meetingBytes > 0) {
+                    Text(
+                        stringResource(R.string.backup_meetings_always, Formatter.formatShortFileSize(context, meetingBytes)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(stringResource(R.string.backup_excludes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(
                     onClick = { createBackup.launch("Voi2Tx-backup-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT).format(Date()) + ".zip") },
