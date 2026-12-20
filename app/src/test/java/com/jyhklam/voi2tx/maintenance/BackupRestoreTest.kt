@@ -180,6 +180,40 @@ class BackupRestoreTest {
     }
 
     @Test
+    fun aMeetingSummaryComesBackFromABackup() = runBlocking {
+        fill(a)
+        a.db.captureDao().insertCapture(CaptureEntity("meet", "VOICE", "READY", 1, "UTC", "en", null, null, null, 3_600_000, false, 1, 1, null))
+        a.db.meetingDao().insert(MeetingEntity("meet", "MEETING", "Board", 1, 1, 0))
+        val summary = com.jyhklam.voi2tx.domain.MeetingSummary(
+            "We agreed the budget.",
+            mapOf(com.jyhklam.voi2tx.domain.SectionKind.TODOS to listOf(com.jyhklam.voi2tx.domain.SummaryItem("Send the sheet", owner = "Amy"))),
+            emptyList(),
+        )
+        a.db.summaryDao().upsert(
+            com.jyhklam.voi2tx.data.db.MeetingSummaryEntity(
+                "meet", com.jyhklam.voi2tx.ai.SummaryCodec.encode(summary), "[]", 2, true, "CHINESE", "llama.cpp:qwen3-1.7b@1", 1, 1,
+                "We agreed the budget.", "content://media/external/file/42", "Board 1970-01-01.pptx", 1, 2,
+            ),
+        )
+
+        val zip = backup(a, BackupOptions(photos = false, audio = false))
+        restoreService(b).prepare { ByteArrayInputStream(zip) }
+        swap(b)
+
+        val row = b.db.summaryDao().get("meet")!!
+        assertEquals(summary, com.jyhklam.voi2tx.ai.SummaryCodec.decode(row.summaryJson!!))
+        assertEquals("CHINESE", row.language)
+        assertTrue(row.edited)
+        assertEquals("Board 1970-01-01.pptx", row.slidesName)
+        // The file lives on the other phone: it is not offered here.
+        val exporter = com.jyhklam.voi2tx.slides.SlidesExporter(
+            b.db, com.jyhklam.voi2tx.data.MeetingRepository(b.db, b.roots), com.jyhklam.voi2tx.slides.AppFilesSink(context), { File(it) },
+            { com.jyhklam.voi2tx.slides.SlideLabels.ENGLISH },
+        )
+        assertFalse(exporter.isAvailable(android.net.Uri.parse(row.slidesUri), row.slidesName!!))
+    }
+
+    @Test
     fun aBackupFromAnOlderVersionIsMigratedWhileStaged() = runBlocking {
         val old = File(Files.createTempDirectory("old").toFile(), "voi2tx.db")
         createFromSchema(old, version = 1) { db ->

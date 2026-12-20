@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import com.jyhklam.voi2tx.ai.SummaryCodec
@@ -37,7 +38,9 @@ data class SavedSlides(val uri: Uri, val name: String)
 interface DocumentSink {
     fun exists(name: String): Boolean
     fun save(name: String, write: (OutputStream) -> Unit): SavedSlides
-    fun isAvailable(uri: Uri): Boolean
+
+    /** True while [uri] still opens the file saved as [name]; a link from another phone (a restored backup) may point elsewhere. */
+    fun isAvailable(uri: Uri, name: String): Boolean
 
     companion object {
         const val FOLDER = "Meeting Notes"
@@ -46,8 +49,11 @@ interface DocumentSink {
         fun forDevice(context: Context): DocumentSink =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) MediaStoreSink(context) else AppFilesSink(context)
 
-        internal fun readable(context: Context, uri: Uri): Boolean =
-            runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false }.getOrDefault(false)
+        internal fun readable(context: Context, uri: Uri, name: String): Boolean = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                c.moveToFirst() && c.getString(0) == name
+            } == true && context.contentResolver.openFileDescriptor(uri, "r")?.use { true } == true
+        }.getOrDefault(false)
     }
 }
 
@@ -89,7 +95,7 @@ class MediaStoreSink(private val context: Context) : DocumentSink {
         return SavedSlides(uri, saved ?: name)
     }
 
-    override fun isAvailable(uri: Uri) = DocumentSink.readable(context, uri)
+    override fun isAvailable(uri: Uri, name: String) = DocumentSink.readable(context, uri, name)
 }
 
 /** Before Android 10: the app's own Documents/Meeting Notes folder (reachable over USB), shared through FileProvider. */
@@ -113,7 +119,7 @@ class AppFilesSink(private val context: Context) : DocumentSink {
         return SavedSlides(FileProvider.getUriForFile(context, context.packageName + ".files", target), name)
     }
 
-    override fun isAvailable(uri: Uri) = DocumentSink.readable(context, uri)
+    override fun isAvailable(uri: Uri, name: String) = DocumentSink.readable(context, uri, name)
 }
 
 /** Makes a meeting's slides file, saves it where the person can find it, and builds the share and open intents. */
@@ -142,7 +148,7 @@ class SlidesExporter(
     }
 
     /** True while the saved file can still be opened (the person may have deleted or moved it). */
-    fun isAvailable(uri: Uri) = sink.isAvailable(uri)
+    fun isAvailable(uri: Uri, name: String) = sink.isAvailable(uri, name)
 
     /** "<title> <yyyy-MM-dd>.pptx", then " (2)", " (3)" … so an earlier file is never overwritten. */
     fun fileName(title: String, date: LocalDate, exists: (String) -> Boolean): String {

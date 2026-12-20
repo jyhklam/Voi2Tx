@@ -18,6 +18,7 @@ import com.jyhklam.voi2tx.domain.SummaryItem
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -41,7 +42,7 @@ private class MemorySink : DocumentSink {
         files[name] = out.toByteArray()
         return SavedSlides(Uri.parse("content://test/" + Uri.encode(name)), name)
     }
-    override fun isAvailable(uri: Uri) = true
+    override fun isAvailable(uri: Uri, name: String) = true
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -54,6 +55,7 @@ class SlidesExporterTest {
 
     @Before
     fun setUp() {
+        com.jyhklam.voi2tx.FileProviderCache.reset()
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, Voi2TxDatabase::class.java).allowMainThreadQueries().build()
         val storage = StorageRoots(context.filesDir)
@@ -111,6 +113,17 @@ class SlidesExporterTest {
         assertEquals(saved.name, row.slidesName)
         // Making them again keeps the first file and writes a second.
         assertEquals("Weekly sync 2026-12-20 (2).pptx", exporter.make("m").name)
+    }
+
+    @Test
+    fun savedSlidesAreOnlyOfferedWhileTheSameFileIsThere() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val sink = AppFilesSink(context)
+        val saved = sink.save("Board 2026-12-20.pptx") { it.write(byteArrayOf(1, 2, 3)) }
+        assertTrue(sink.isAvailable(saved.uri, saved.name))
+        // Another file under the same link (a backup from another phone) is not offered.
+        assertFalse(sink.isAvailable(saved.uri, "Other 2026-12-20.pptx"))
+        assertFalse(sink.isAvailable(Uri.parse("content://media/external/file/42"), saved.name))
     }
 
     @Test

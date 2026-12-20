@@ -190,6 +190,28 @@ class StorageExportUpdateTest {
     private fun asset(name: String, base: String, size: Int) =
         JSONObject().put("name", name).put("browser_download_url", base + name).put("size", size)
 
+    @Test
+    fun exportIncludesMeetingSummaries() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, Voi2TxDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            db.captureDao().insertCapture(com.jyhklam.voi2tx.data.db.CaptureEntity("meet", "VOICE", "READY", 1, "UTC", "en", null, null, null, 60_000, false, 1, 1, null))
+            db.meetingDao().insert(com.jyhklam.voi2tx.data.db.MeetingEntity("meet", "MEETING", "Board", 1, 1, 0))
+            val summary = com.jyhklam.voi2tx.domain.MeetingSummary("We agreed the budget.", emptyMap(), emptyList())
+            db.summaryDao().upsert(
+                com.jyhklam.voi2tx.data.db.MeetingSummaryEntity(
+                    "meet", com.jyhklam.voi2tx.ai.SummaryCodec.encode(summary), "[]", 1, false, "AS_SPOKEN", null, 1, 1, "We agreed the budget.", null, null, 1, 1,
+                ),
+            )
+            val json = JSONObject(export(Exporter(db, "1.1.1", zone = { ZoneOffset.UTC }, clock = { 2_000 }), ExportFormat.JSON))
+            val rows = json.getJSONArray("meeting_summary")
+            assertEquals(1, rows.length())
+            assertEquals("meet", rows.getJSONObject(0).getString("captureId"))
+            assertTrue(rows.getJSONObject(0).getString("summaryJson").contains("We agreed the budget."))
+        } finally {
+            db.close()
+        }
+    }
+
     private fun export(exporter: Exporter, format: ExportFormat): String =
         ByteArrayOutputStream().also { exporter.write(format, it) }.toString(Charsets.UTF_8.name())
 }

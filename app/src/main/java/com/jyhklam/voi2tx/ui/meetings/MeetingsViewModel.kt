@@ -225,7 +225,7 @@ class MeetingsViewModel(
                 edited = row?.edited == true,
                 transcriptChanged = summary != null && written != null && latest != null && written < latest,
                 inTasks = summary?.let { summaryTasks.inTasks(it) } ?: emptySet(),
-                slides = row?.slidesUri?.let(Uri::parse)?.takeIf(slides::isAvailable)?.let { SavedSlides(it, row.slidesName.orEmpty()) },
+                slides = row?.slidesUri?.let(Uri::parse)?.let { uri -> row.slidesName?.takeIf { slides.isAvailable(uri, it) }?.let { SavedSlides(uri, it) } },
                 needsModel = !summaries.canWrite(),
                 making = id in mk,
             )

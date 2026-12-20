@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.1
+
+Meeting summaries and slides, written on the phone.
+
+### Added
+- **Meeting summaries.** After a meeting is transcribed, the phone's own AI model writes an overview, the main points and the to-dos (for a meeting: key points, decisions, to-dos, open questions; for a lecture: key ideas, definitions, revision questions). Nothing leaves the phone. Long meetings are summarised in parts and the progress shows "Writing summary · part 2 of 5"; a quick note recorded meanwhile goes first, and the summary carries on afterwards.
+- **In the meeting's language.** English, Chinese (Simplified) or both mixed are written as spoken; choose English or 中文 under Summary language to have it written in one language.
+- **Edit the summary.** Change, add or remove any point. "Write again" replaces it (asking first if you changed it), and you are told when the transcript was corrected after the summary was written.
+- **To-dos to Tasks.** "Add to Tasks" per to-do, or "Add all to Tasks"; the owner and the meeting go in the task's notes and a spoken due date ("Friday", "下周三") becomes the task's date. A to-do is never added twice.
+- **Editable PowerPoint slides.** "Make slides" writes a .pptx with the title, overview, a mind map, one slide per section, a to-dos table, bookmarks, photos and details. Every word is real text you can edit in PowerPoint or WPS; the file is saved in Documents › Voi2Tx › Meeting Notes, so it shows up when the phone is connected to a PC, and Share sends it to WhatsApp, email or Drive.
+- Search finds meetings by their summary, and backups and exports include summaries.
+
+### Changed
+- **"Download & Update".** On the update page one tap now downloads the update, checks it and opens Android's install prompt (Android still asks you to confirm). "Install update" stays in case you want to finish later.
+
 ## 1.1.0
 
 Meetings: long recordings and lectures get their own section, separate from quick notes.

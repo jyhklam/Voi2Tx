@@ -51,6 +51,9 @@ class UpdateScreenTest {
         return UpdateChecker(http, "1.1.0", development = false)
     }
 
+    @org.junit.Before
+    fun clearFileProviderCache() = com.jyhklam.voi2tx.FileProviderCache.reset()
+
     private fun screen(canInstall: Boolean) {
         val activity = compose.activity
         shadowOf(activity.packageManager).setCanRequestPackageInstalls(canInstall)
