@@ -16,6 +16,7 @@ import androidx.room.RoomDatabase
  * 5 - adds model inventory and transcripts (v0.5.0)
  * 6 - adds AI proposals (v0.6.0)
  * 7 - adds the search index (documents, full-text, vectors) and assistant history (v0.7.0)
+ * 8 - adds meetings and their bookmarks and photo moments (v1.1.0)
  */
 @Database(
     entities = [
@@ -25,10 +26,11 @@ import androidx.room.RoomDatabase
         RecurrenceEntity::class, TaskEntity::class, ReminderEntity::class,
         ModelInventoryEntity::class, TranscriptEntity::class, AiProposalEntity::class,
         SearchDocEntity::class, SearchFtsEntity::class, SearchChunkEntity::class, AssistantMessageEntity::class,
+        MeetingEntity::class, MeetingMarkEntity::class,
     ],
     version = Voi2TxDatabase.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
 )
 abstract class Voi2TxDatabase : RoomDatabase() {
     abstract fun captureDao(): CaptureDao
@@ -39,10 +41,11 @@ abstract class Voi2TxDatabase : RoomDatabase() {
     abstract fun aiDao(): AiDao
     abstract fun searchDao(): SearchDao
     abstract fun maintenanceDao(): MaintenanceDao
+    abstract fun meetingDao(): MeetingDao
 
     companion object {
         const val FILE_NAME = "voi2tx.db"
-        const val VERSION = 7
+        const val VERSION = 8
 
         fun open(context: Context): Voi2TxDatabase =
             Room.databaseBuilder(context, Voi2TxDatabase::class.java, FILE_NAME)

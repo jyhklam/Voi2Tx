@@ -155,6 +155,7 @@ class Exporter(
         val EXPORT_TABLES = listOf(
             "capture", "transcript", "media_asset", "location", "topic", "topic_alias", "topic_relation", "entry", "entry_topic",
             "decision", "task", "recurrence", "reminder", "revision", "activity", "ai_proposal", "assistant_message",
+            "meeting", "meeting_mark",
         )
 
         /** Quotes a CSV cell when needed, and defuses cells a spreadsheet would run as a formula. */

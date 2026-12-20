@@ -44,6 +44,8 @@ class MigrationTest {
             assertEquals("pending/c1.aac", dao.assetsFor("c1").single().path)
             assertEquals(0, dao.jobsFor("c1").size)
             assertEquals(Voi2TxDatabase.VERSION, room.openHelper.readableDatabase.version)
+            // Recordings made before Meetings existed are not meetings.
+            assertEquals(false, room.meetingDao().isMeeting("c1"))
         } finally {
             room.close()
         }
