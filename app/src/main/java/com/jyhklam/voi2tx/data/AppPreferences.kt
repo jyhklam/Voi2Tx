@@ -68,6 +68,16 @@ class AppPreferences(context: Context) {
         _playbackSpeed.value = s
     }
 
+    private val _movingPictureTipSeen = MutableStateFlow(prefs.getBoolean(KEY_MOVING_PICTURE_TIP, false))
+
+    /** The "turn off Moving picture" tip on the meeting recording screen is shown until dismissed once. */
+    val movingPictureTipSeen: StateFlow<Boolean> = _movingPictureTipSeen
+
+    fun setMovingPictureTipSeen() {
+        prefs.edit().putBoolean(KEY_MOVING_PICTURE_TIP, true).apply()
+        _movingPictureTipSeen.value = true
+    }
+
     private val _retentionDays = MutableStateFlow(prefs.getInt(KEY_RETENTION_DAYS, com.jyhklam.voi2tx.maintenance.RetentionChoices.DEFAULT_DAYS))
 
     /** Days processed audio is kept; -1 keeps it until deleted by hand. */
@@ -161,6 +171,7 @@ class AppPreferences(context: Context) {
         const val KEY_PROVIDER_SELF = "ai.provider.selfHosted"
         const val KEY_RETENTION_DAYS = "storage.retentionDays"
         const val KEY_PLAYBACK_SPEED = "playback.speed"
+        const val KEY_MOVING_PICTURE_TIP = "meetings.movingPictureTipSeen"
         const val KEY_DIAG_MASTER = "diagnostics.master"
         const val KEY_DIAG_CATEGORIES = "diagnostics.categories"
         const val KEY_DIAG_LEVEL = "diagnostics.level"

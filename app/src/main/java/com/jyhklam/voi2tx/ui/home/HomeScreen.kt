@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.jyhklam.voi2tx.ui.home
 
 import androidx.compose.material3.CircularProgressIndicator
@@ -104,6 +106,8 @@ fun HomeScreen(
     progress: SttProgress? = null,
     /** Swiping a row right-to-left (or the row's Delete action). */
     onSwipeDelete: (Capture) -> Unit = {},
+    /** Opens the Meetings section (long recordings and lectures). */
+    onOpenMeetings: () -> Unit = {},
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         // The button shrinks on short screens (outer display in landscape) so the text still fits above it.
@@ -165,12 +169,15 @@ fun HomeScreen(
             contentPadding = PaddingValues(top = 20.dp, bottom = 16.dp),
         ) {
             item {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                // Wraps onto a second line on narrow screens or with very large text.
+                androidx.compose.foundation.layout.FlowRow(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     QuickAction(R.drawable.ic_keyboard, stringResource(R.string.type_note), onType)
                     QuickAction(R.drawable.ic_camera, stringResource(R.string.photo), onPhoto)
+                    QuickAction(R.drawable.ic_meeting, stringResource(R.string.meetings), onOpenMeetings)
                 }
             }
             item {
@@ -220,9 +227,9 @@ fun HomeScreen(
 
 @Composable
 private fun QuickAction(icon: Int, label: String, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) {
+    OutlinedButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
         Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
         Text(label)
     }
 }
@@ -252,7 +259,7 @@ private fun BigMicButton(onClick: () -> Unit, haloSize: Dp, modifier: Modifier =
 /** Right-to-left swipe asks to delete; the row springs back and disappears once the delete happens. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SwipeToDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
+internal fun SwipeToDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
     val state = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             if (value == SwipeToDismissBoxValue.EndToStart) onDelete()
@@ -346,7 +353,7 @@ private fun CaptureRow(
 
 /** The current time, refreshed every 30 seconds, for "12 min so far". */
 @Composable
-private fun rememberTicker(): Long {
+internal fun rememberTicker(): Long {
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {

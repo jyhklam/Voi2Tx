@@ -58,18 +58,22 @@ class MeetingPlayer(
         }
     }
 
-    /** Plays [captureId]; the same meeting resumes, a different one starts where it was last left. */
-    fun play(captureId: String, audioFile: File, title: String) {
+    /**
+     * Plays [captureId]; the same meeting resumes, a different one starts where it was last left, or at
+     * [startAt] when given (a tapped transcript line or mark).
+     */
+    fun play(captureId: String, audioFile: File, title: String, startAt: Long? = null) {
         val current = _state.value
         val c = controller
         if (current?.captureId == captureId && c != null) {
+            startAt?.let { c.seekTo(it) }
             c.play()
             return
         }
         scope.launch {
             if (current != null) stop()
             val meeting = meetings.observe(captureId).first()
-            val start = PlaybackRules.resumeFrom(meeting?.listenedMillis ?: 0L, meeting?.durationMillis ?: 0L)
+            val start = startAt?.coerceAtLeast(0L) ?: PlaybackRules.resumeFrom(meeting?.listenedMillis ?: 0L, meeting?.durationMillis ?: 0L)
             RecordingController.claimPlayback(this@MeetingPlayer, captureId) { stop() }
             _state.value = MeetingPlayState(captureId, playing = false, positionMillis = start, durationMillis = meeting?.durationMillis ?: 0L, speed = preferences.playbackSpeed.value)
             withController { mc ->

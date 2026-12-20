@@ -96,6 +96,21 @@ private val CaptureContextSaver = listSaver<CaptureContext?, String>(
     restore = { l -> if (l.size == 3) CaptureContext(l[0].ifEmpty { null }, l[1].ifEmpty { null }, l[2].ifEmpty { null }) else null },
 )
 
+/** A camera photo reserved during a meeting recording, kept across the activity being recreated. */
+private val PendingPhotoMarkSaver = listSaver<com.jyhklam.voi2tx.recording.PendingPhotoMark?, String>(
+    save = { p -> if (p == null) emptyList() else listOf(p.photo.captureId, p.photo.assetId, p.photo.relativePath, p.photo.ownCapture.toString(), p.atMillis.toString()) },
+    restore = { l ->
+        if (l.size == 5) com.jyhklam.voi2tx.recording.PendingPhotoMark(PreparedPhoto(l[0], l[1], l[2], l[3].toBoolean()), l[4].toLong()) else null
+    },
+)
+
+/** A meeting's type and title waiting for a permission or a file to be picked. */
+private fun encodeMeeting(type: com.jyhklam.voi2tx.domain.MeetingType, title: String?) = type.name + "\n" + title.orEmpty()
+
+private fun decodeMeeting(s: String): Pair<com.jyhklam.voi2tx.domain.MeetingType, String?> =
+    (runCatching { com.jyhklam.voi2tx.domain.MeetingType.valueOf(s.substringBefore('\n')) }.getOrNull() ?: com.jyhklam.voi2tx.domain.MeetingType.MEETING) to
+        s.substringAfter('\n', "").ifEmpty { null }
+
 private val PreparedPhotoSaver = listSaver<PreparedPhoto?, String>(
     save = { p -> if (p == null) emptyList() else listOf(p.captureId, p.assetId, p.relativePath, p.ownCapture.toString()) },
     restore = { l -> if (l.size == 4) PreparedPhoto(l[0], l[1], l[2], l[3].toBoolean()) else null },
@@ -184,6 +199,22 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
     var photoTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var placeTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingCamera by rememberSaveable(stateSaver = PreparedPhotoSaver) { mutableStateOf(null) }
+    // Meetings: their list and page, recording with bookmarks and photos, importing audio.
+    val meetingsVm: com.jyhklam.voi2tx.ui.meetings.MeetingsViewModel = viewModel(
+        factory = com.jyhklam.voi2tx.ui.meetings.MeetingsViewModel.Factory(
+            container.meetings, container.transcription, container.captureDeletion, container.transcriptionProgress,
+            container.meetingPlayer, container.meetingMarks, container.workScheduler, container.captures::photoFile,
+        ),
+    )
+    val meetingList by meetingsVm.all.collectAsStateWithLifecycle()
+    val meetingWaiting by meetingsVm.waiting.collectAsStateWithLifecycle()
+    val playbackSpeed by container.preferences.playbackSpeed.collectAsStateWithLifecycle()
+    val movingPictureTipSeen by container.preferences.movingPictureTipSeen.collectAsStateWithLifecycle()
+    var newMeeting by rememberSaveable { mutableStateOf(false) }
+    var importMeeting by rememberSaveable { mutableStateOf(false) }
+    var pendingImport by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingMeeting by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingMeetingPhoto by rememberSaveable(stateSaver = PendingPhotoMarkSaver) { mutableStateOf(null) }
     val topics by vm.topics.collectAsStateWithLifecycle()
     val unfiled by vm.unfiled.collectAsStateWithLifecycle()
     val tasks by vm.tasks.collectAsStateWithLifecycle()
@@ -221,13 +252,21 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
     val micDenied = stringResource(R.string.mic_permission_needed)
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result[Manifest.permission.RECORD_AUDIO] == true) {
-            RecordingService.start(context, pendingRecordContext?.topicId, pendingRecordContext?.entryId)
+            val meeting = pendingMeeting
+            pendingMeeting = null
+            if (meeting != null) {
+                val (type, title) = decodeMeeting(meeting)
+                RecordingService.startMeeting(context, type, title)
+            } else {
+                RecordingService.start(context, pendingRecordContext?.topicId, pendingRecordContext?.entryId)
+            }
         } else {
             Toast.makeText(context, micDenied, Toast.LENGTH_LONG).show()
         }
     }
     val startRecordingIn: (CaptureContext?) -> Unit = { captureContext ->
         pendingRecordContext = captureContext
+        pendingMeeting = null
         val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val wanted = buildList {
             if (!hasMic) add(Manifest.permission.RECORD_AUDIO)
@@ -244,6 +283,23 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
         }
     }
     val startRecording = { startRecordingIn(null) }
+    val startMeetingRecording: (com.jyhklam.voi2tx.domain.MeetingType, String?) -> Unit = { type, title ->
+        val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val wanted = buildList {
+            if (!hasMic) add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (hasMic && wanted.isEmpty()) {
+            RecordingService.startMeeting(context, type, title)
+        } else {
+            pendingMeeting = encodeMeeting(type, title)
+            permissions.launch(wanted.toTypedArray())
+        }
+    }
 
     // Widget, Quick Settings tile and launcher shortcuts.
     LaunchedEffect(launchAction) {
@@ -300,18 +356,97 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
         }
     }
 
+    // Photos during a meeting: the photo's moment is when Photo was tapped; a cancelled camera adds nothing.
+    val meetingCamera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        pendingMeetingPhoto?.let { meetingsVm.completePhoto(it, taken) }
+        pendingMeetingPhoto = null
+    }
+    fun takeMeetingPhoto(captureId: String) {
+        meetingsVm.preparePhoto(captureId) { pending ->
+            pendingMeetingPhoto = pending
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".files", meetingsVm.photoFile(pending.photo.relativePath))
+            try {
+                meetingCamera.launch(uri)
+            } catch (_: ActivityNotFoundException) {
+                meetingsVm.completePhoto(pending, taken = false)
+                pendingMeetingPhoto = null
+                Toast.makeText(context, noCamera, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    val importStarted = stringResource(R.string.import_started)
+    val importEmpty = stringResource(R.string.import_empty)
+    val importTooLarge = stringResource(R.string.import_too_large)
+    val importUnreadable = stringResource(R.string.import_unreadable)
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val pending = pendingImport
+        pendingImport = null
+        if (uri != null && pending != null) {
+            val (type, title) = decodeMeeting(pending)
+            meetingsVm.import(type, title, uri, context.contentResolver) { result ->
+                val message = when (result) {
+                    is com.jyhklam.voi2tx.data.ImportResult.Imported -> importStarted.also { open("meeting:" + result.captureId) }
+                    com.jyhklam.voi2tx.data.ImportResult.Empty -> importEmpty
+                    com.jyhklam.voi2tx.data.ImportResult.TooLarge -> importTooLarge
+                    com.jyhklam.voi2tx.data.ImportResult.Unreadable -> importUnreadable
+                }
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    val meetingDeletedText = stringResource(R.string.deleted)
+    val meetingUndoText = stringResource(R.string.undo)
+    val deleteMeeting: (String) -> Unit = { id ->
+        meetingsVm.delete(id) { d ->
+            scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                val result = kotlinx.coroutines.withTimeoutOrNull(com.jyhklam.voi2tx.data.CaptureDeletion.UNDO_WINDOW_MILLIS) {
+                    snackbar.showSnackbar(meetingDeletedText, actionLabel = meetingUndoText, duration = androidx.compose.material3.SnackbarDuration.Indefinite)
+                }
+                if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) meetingsVm.undo(d)
+            }
+        }
+    }
+    val bookmarkAdded = stringResource(R.string.bookmark_added)
+
     when (val state = recording) {
         is RecordingState.Active -> Scaffold { padding ->
-            RecordingScreen(
-                state = state,
-                onStop = { RecordingService.send(context, RecordingService.ACTION_STOP) },
-                onPause = { RecordingService.send(context, RecordingService.ACTION_PAUSE) },
-                onResume = { RecordingService.send(context, RecordingService.ACTION_RESUME) },
-                onDiscard = { RecordingService.send(context, RecordingService.ACTION_DISCARD) },
-                modifier = Modifier.padding(padding),
-            )
+            if (state.meeting) {
+                val recordingMeeting by remember(state.captureId) { meetingsVm.meeting(state.captureId) }.collectAsStateWithLifecycle(null)
+                val recordingMarks by remember(state.captureId) { meetingsVm.marks(state.captureId) }.collectAsStateWithLifecycle(emptyList())
+                com.jyhklam.voi2tx.ui.meetings.MeetingRecordingScreen(
+                    state = state,
+                    title = recordingMeeting?.title.orEmpty(),
+                    type = recordingMeeting?.type ?: com.jyhklam.voi2tx.domain.MeetingType.MEETING,
+                    marks = recordingMarks,
+                    onBookmark = { meetingsVm.bookmark(state.captureId) { Toast.makeText(context, bookmarkAdded, Toast.LENGTH_SHORT).show() } },
+                    onPhoto = { takeMeetingPhoto(state.captureId) },
+                    onPause = { RecordingService.send(context, RecordingService.ACTION_PAUSE) },
+                    onResume = { RecordingService.send(context, RecordingService.ACTION_RESUME) },
+                    onStop = { RecordingService.send(context, RecordingService.ACTION_STOP) },
+                    showMovingPictureTip = !movingPictureTipSeen,
+                    onTipSeen = container.preferences::setMovingPictureTipSeen,
+                    modifier = Modifier.padding(padding),
+                )
+            } else {
+                RecordingScreen(
+                    state = state,
+                    onStop = { RecordingService.send(context, RecordingService.ACTION_STOP) },
+                    onPause = { RecordingService.send(context, RecordingService.ACTION_PAUSE) },
+                    onResume = { RecordingService.send(context, RecordingService.ACTION_RESUME) },
+                    onDiscard = { RecordingService.send(context, RecordingService.ACTION_DISCARD) },
+                    modifier = Modifier.padding(padding),
+                )
+            }
         }
-        is RecordingState.Saved -> Scaffold { padding ->
+        // A saved meeting opens its own page in the Meetings section.
+        is RecordingState.Saved -> if (state.meeting) {
+            LaunchedEffect(state) {
+                RecordingController.acknowledge()
+                if ("meetings" !in routes) routes.add("meetings")
+                routes.add("meeting:" + state.captureId)
+            }
+        } else Scaffold { padding ->
             SavedScreen(
                 durationMillis = state.durationMillis,
                 capture = recent.firstOrNull { it.id == state.captureId },
@@ -438,6 +573,7 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                             onRecord = startRecordingIn,
                             onType = typeIn,
                             modifier = m,
+                            onOpenMeeting = { open("meeting:$it") },
                         )
                         route == "search-settings" -> SearchSettingsScreen(
                             models = container.models,
@@ -447,6 +583,21 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                             onBack = ::back,
                             modifier = m,
                         )
+                        route == "meetings" -> com.jyhklam.voi2tx.ui.meetings.MeetingsScreen(
+                            meetings = meetingList,
+                            progress = sttProgress,
+                            waitingPercent = meetingWaiting,
+                            onNew = { newMeeting = true },
+                            onImport = { importMeeting = true },
+                            onOpen = { open("meeting:$it") },
+                            onDelete = { deleteMeeting(it.captureId) },
+                            modifier = m,
+                            onBack = ::back,
+                        )
+                        route?.startsWith("meeting:") == true -> key(route) {
+                            val meetingId = route.removePrefix("meeting:")
+                            com.jyhklam.voi2tx.ui.meetings.MeetingRoute(meetingId, meetingsVm, playbackSpeed, meetingWaiting[meetingId], onBack = ::back, modifier = m)
+                        }
                         route == "inbox" -> InboxScreen(unfiled = unfiled, allTopics = topics, proposals = proposals, onBack = ::back, modifier = m)
                         route == "history" -> HistoryScreen(onBack = ::back, modifier = m)
                         route?.startsWith("topic:") == true -> key(route) {
@@ -507,6 +658,7 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                                     onOpenInbox = { open("inbox") },
                                     modifier = m,
                                     progress = sttProgress,
+                                    onOpenMeetings = { open("meetings") },
                                     onSwipeDelete = { c ->
                                         vm.linkedCounts(c.id) { counts ->
                                             if (counts.total == 0) deleteNow(c.id, false) else confirmDelete = c.id to counts
@@ -597,6 +749,26 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
             onCamera = { photoTarget = null; takePhoto(target) },
             onGallery = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             onDismiss = { photoTarget = null },
+        )
+    }
+    if (newMeeting) {
+        com.jyhklam.voi2tx.ui.meetings.NewMeetingDialog(
+            heading = stringResource(R.string.new_meeting),
+            confirmLabel = stringResource(R.string.start_recording),
+            onConfirm = { type, title -> newMeeting = false; startMeetingRecording(type, title) },
+            onDismiss = { newMeeting = false },
+        )
+    }
+    if (importMeeting) {
+        com.jyhklam.voi2tx.ui.meetings.NewMeetingDialog(
+            heading = stringResource(R.string.import_type_title),
+            confirmLabel = stringResource(R.string.import_audio),
+            onConfirm = { type, title ->
+                importMeeting = false
+                pendingImport = encodeMeeting(type, title)
+                importPicker.launch(arrayOf("audio/*"))
+            },
+            onDismiss = { importMeeting = false },
         )
     }
     placeTarget?.let { target ->

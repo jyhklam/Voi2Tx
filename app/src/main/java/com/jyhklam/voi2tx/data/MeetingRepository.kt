@@ -102,6 +102,11 @@ class MeetingRepository(
         photo?.let { runCatching { storage.resolve(StorageRoot.valueOf(it.root), it.path).delete() } }
     }
 
+    /** The meeting's recording for playback, or null when it has none or it is gone. */
+    suspend fun audioFile(id: String): File? =
+        db.captureDao().assetsFor(id).firstOrNull { it.kind == "AUDIO" && it.removedAt == null && it.path.isNotEmpty() }
+            ?.let { storage.resolve(StorageRoot.valueOf(it.root), it.path) }
+
     suspend fun saveListened(id: String, millis: Long) = dao.setListened(id, millis.coerceAtLeast(0))
 
     /**

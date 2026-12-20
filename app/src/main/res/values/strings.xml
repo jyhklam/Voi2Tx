@@ -707,4 +707,50 @@
     <string name="meeting_type_meeting">Meeting</string>
     <string name="meeting_type_lecture">Lecture</string>
     <string name="meeting_type_other">Other</string>
+
+    <!-- Meetings (v1.1.0) -->
+    <string name="meetings">Meetings</string>
+    <string name="new_meeting">New meeting</string>
+    <string name="import_audio">Import audio</string>
+    <string name="meetings_empty">No meetings yet. Record a meeting or lecture, or import an audio file.</string>
+    <string name="meeting_type">Type</string>
+    <string name="meeting_title_optional">Title (optional)</string>
+    <string name="meeting_title">Title</string>
+    <string name="start_recording">Start recording</string>
+    <string name="import_type_title">Import as</string>
+    <string name="import_empty">That file is empty.</string>
+    <string name="import_too_large">That file is larger than 2 GB.</string>
+    <string name="import_unreadable">Could not read that file.</string>
+    <string name="import_started">Imported. It will be transcribed in the background.</string>
+    <string name="bookmark">Bookmark</string>
+    <string name="bookmark_added">Bookmark added</string>
+    <plurals name="marks_so_far">
+        <item quantity="one">%d mark</item>
+        <item quantity="other">%d marks</item>
+    </plurals>
+    <string name="moving_picture_tip">Turn off Moving picture in the camera to keep the sound while taking photos</string>
+    <string name="got_it">Got it</string>
+    <string name="stt_waiting">Waiting · %d%%</string>
+    <string name="stt_waiting_plain">Waiting to transcribe</string>
+    <string name="length_under_min">Under 1 min</string>
+    <string name="length_min">%d min</string>
+    <string name="length_hours">%1$d h %2$d min</string>
+    <string name="tab_audio">Audio</string>
+    <string name="tab_summary">Summary</string>
+    <string name="summary_next_update">Summaries arrive in the next update.</string>
+    <string name="back_10">Back 10 seconds</string>
+    <string name="back_5">Back 5 seconds</string>
+    <string name="forward_5">Forward 5 seconds</string>
+    <string name="forward_10">Forward 10 seconds</string>
+    <string name="forward_20">Forward 20 seconds</string>
+    <string name="playback_speed">Playback speed</string>
+    <string name="marks">Bookmarks and photos</string>
+    <string name="no_marks">No bookmarks yet.</string>
+    <string name="mark_note">Note</string>
+    <string name="restore_original">Restore original</string>
+    <string name="transcript_not_ready">The transcript appears here once it is ready. You can listen now.</string>
+    <string name="edit_line">Edit line</string>
+    <string name="edit_line_hint">Leave it empty to remove the line.</string>
+    <string name="transcript_copied">Transcript copied</string>
+    <string name="photo_moment">Photo</string>
 </resources>

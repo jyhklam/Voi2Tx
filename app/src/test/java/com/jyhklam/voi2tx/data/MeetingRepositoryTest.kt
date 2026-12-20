@@ -105,6 +105,14 @@ class MeetingRepositoryTest {
     }
 
     @Test
+    fun theMeetingsAudioFileIsFoundForPlayback() = runBlocking {
+        val id = (meetings.importAudio(MeetingType.MEETING, null, "a.mp3", "audio/mpeg", { ByteArrayInputStream(byteArrayOf(1, 2)) }, { 1_000L }) as ImportResult.Imported).captureId
+        val file = meetings.audioFile(id)
+        assertEquals(storage.resolve(StorageRoot.RECORDINGS, "imported/$id.mp3"), file)
+        assertNull(meetings.audioFile("missing"))
+    }
+
+    @Test
     fun importOfAnEmptyFileIsRefusedAndLeavesNothing() = runBlocking {
         assertEquals(ImportResult.Empty, meetings.importAudio(MeetingType.MEETING, null, "x.mp3", "audio/mpeg", { ByteArrayInputStream(ByteArray(0)) }, { 1L }))
         assertTrue(meetings.observeAll().first().isEmpty())
