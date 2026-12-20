@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.1.0
+
+Meetings: long recordings and lectures get their own section, separate from quick notes.
+
+### Added
+- **Meetings section.** Tap Meetings on the home screen. New meeting asks the type (Meeting, Lecture or Other) and an optional title; without one it is called, for example, "Meeting · 20 Dec, 2:15 pm". Meetings never show in "Just captured" or the Inbox, and AI sorting leaves them alone.
+- **Bookmarks and photos while recording.** Tap Bookmark to mark a moment, or Photo to take a picture with the phone's camera; both are placed at that moment in the recording (pauses not counted). Add or change a bookmark's note, or delete it, afterwards. A one-time tip reminds you to turn off Moving picture in the camera so the sound keeps recording while you take photos.
+- **Import audio.** Bring in a recording made elsewhere (m4a, mp3 and other audio files, up to 2 GB). It is copied into Voi2Tx and transcribed in the background.
+- **Listen back.** Each meeting has a player with speeds 0.8×, 1×, 1.1×, 1.25×, 1.5× and 2× (the last one chosen is remembered), and −10 −5 ▶ +5 +10 +20 second buttons. It carries on from where you stopped, keeps playing with the screen off with controls in the notification, and tapping a transcript line or bookmark plays from there.
+- **Transcript by time.** The transcript shows the time of each line, with bookmarks and photos in place. Correct a line (or empty it to remove it); "Restore original" brings back what speech-to-text wrote. Copy or share the whole transcript with its times. Meetings keep up to 400,000 characters of transcript.
+- **Search finds meetings** by title, bookmark notes and transcript.
+- A Summary tab is in place; summaries arrive in the next update.
+
+### Changed
+- **Quick notes are transcribed first.** A meeting being transcribed pauses at the end of its current 5-minute piece when a quick note is waiting, then carries on from where it stopped. The meeting shows "Waiting · 63%" meanwhile.
+- **Backups always include meeting recordings**, whatever "Include recordings" is set to, and their audio is never removed by the "keep audio for" setting. The Backup screen shows how much space they take.
+
 ## 1.0.5
 
 ### Fixed
