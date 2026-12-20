@@ -193,26 +193,39 @@ class AppContainer(context: Context) {
     /** The provider the person chose, or null while AI sorting is off or not set up. */
     private suspend fun openProvider(): ProviderSession? = when (preferences.aiMode.value) {
         AiMode.OFF -> null
-        AiMode.LOCAL -> {
-            val row = models.active(ModelTask.LLM)
-            if (row == null || llmEngine.problem() != null) {
-                null
-            } else {
-                localModelLock.lock()
-                try {
-                    val model = llmEngine.load(models.file(row))
-                    ProviderSession(LocalLlmProvider(model, "${LlamaEngine.RUNTIME}:${row.modelId}@${row.version}")) {
-                        model.close()
-                        localModelLock.unlock()
-                    }
-                } catch (e: Throwable) {
-                    localModelLock.unlock()
-                    throw e
-                }
-            }
-        }
+        AiMode.LOCAL -> openLocalModel()
         AiMode.PROVIDER -> preferences.provider.value?.let { ProviderSession(remoteProvider(it, secrets.get(PROVIDER_KEY))) }
     }
+
+    /** The on-phone model, or null when none is installed or it can't run here. Never an online provider. */
+    private suspend fun openLocalModel(): ProviderSession? {
+        val row = models.active(ModelTask.LLM)
+        if (row == null || llmEngine.problem() != null) return null
+        localModelLock.lock()
+        try {
+            val model = llmEngine.load(models.file(row))
+            return ProviderSession(LocalLlmProvider(model, "${LlamaEngine.RUNTIME}:${row.modelId}@${row.version}")) {
+                model.close()
+                localModelLock.unlock()
+            }
+        } catch (e: Throwable) {
+            localModelLock.unlock()
+            throw e
+        }
+    }
+
+    /** True when meeting summaries can be written: AI is on and an on-phone model can run. */
+    private suspend fun localModelReady(): Boolean =
+        preferences.aiMode.value != AiMode.OFF && models.active(ModelTask.LLM) != null && llmEngine.problem() == null
+
+    val summaryProgress = com.jyhklam.voi2tx.ai.SummaryProgress()
+
+    /** Meeting summaries: the on-phone model only, even when an online provider is set up for AI sorting. */
+    val summaries = com.jyhklam.voi2tx.ai.SummaryService(
+        database,
+        ProviderFactory { if (preferences.aiMode.value == AiMode.OFF) null else openLocalModel() },
+        workScheduler, summaryProgress, available = { localModelReady() },
+    )
 
     companion object {
         const val PROVIDER_KEY = "ai.provider.apiKey"

@@ -207,6 +207,20 @@ class SearchIndexTest {
     }
 
     @Test
+    fun aMeetingIsFoundByItsSummary() = runBlocking {
+        val (id, _) = meeting("Weekly sync", "nothing special was said")
+        index.sync()
+        now += 1
+        db.summaryDao().upsert(
+            com.jyhklam.voi2tx.data.db.MeetingSummaryEntity(
+                id, "{}", "[]", 1, false, "AS_SPOKEN", null, 1, 1, "Hire a photographer for the launch", null, null, now, now,
+            ),
+        )
+        db.meetingDao().touchMeeting(id, now)
+        assertTrue(index.search("photographer").hits.any { it.sourceId == id })
+    }
+
+    @Test
     fun renamingAMeetingReindexesIt() = runBlocking {
         val (id, meetings) = meeting("Weekly sync", "nothing special was said")
         assertTrue(index.search("weekly").hits.any { it.sourceId == id })

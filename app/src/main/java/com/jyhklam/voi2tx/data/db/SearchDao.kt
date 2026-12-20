@@ -26,6 +26,8 @@ data class CaptureText(
     /** Set for meetings: found by their title and bookmark notes as well as their transcript. */
     val meetingTitle: String? = null,
     val markNotes: String? = null,
+    /** A meeting's summary, as plain text. */
+    val summaryText: String? = null,
 )
 
 data class ConversationRow(val conversationId: String, val firstQuestion: String, val startedAt: Long, val messages: Int)
@@ -108,7 +110,8 @@ interface SearchDao {
             (SELECT l.label FROM location l WHERE l.captureId = c.id AND l.label IS NOT NULL ORDER BY l.timestamp DESC LIMIT 1) AS placeLabel,
             (SELECT e.id FROM entry e WHERE e.captureId = c.id AND e.deletedAt IS NULL ORDER BY e.createdAt LIMIT 1) AS filedEntryId,
             (SELECT m.title FROM meeting m WHERE m.captureId = c.id) AS meetingTitle,
-            (SELECT group_concat(k.note, ' · ') FROM meeting_mark k WHERE k.captureId = c.id AND k.note IS NOT NULL) AS markNotes
+            (SELECT group_concat(k.note, ' · ') FROM meeting_mark k WHERE k.captureId = c.id AND k.note IS NOT NULL) AS markNotes,
+            (SELECT s.searchText FROM meeting_summary s WHERE s.captureId = c.id) AS summaryText
         FROM capture c WHERE c.id = :id
         """,
     )

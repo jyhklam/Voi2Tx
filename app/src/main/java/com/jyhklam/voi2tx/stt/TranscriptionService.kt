@@ -324,8 +324,17 @@ class TranscriptionService(
                 ),
             )
             jobs.setCaptureState(captureId, CaptureState.SAVED.name)
-            // AI sorting of the transcript waits in the queue until AI processing exists. Meetings are never sorted.
-            if (!db.meetingDao().isMeeting(captureId)) db.captureDao().insertJob(
+            // Quick notes are sorted by the AI; meetings are never sorted, they get a summary instead.
+            val isMeeting = db.meetingDao().isMeeting(captureId)
+            if (isMeeting) db.captureDao().insertJob(
+                JobEntity(
+                    id = UUID.randomUUID().toString(), captureId = captureId, kind = JobKind.SUMMARIZE.name,
+                    idempotencyKey = "summarize:$captureId:r1",
+                    state = JobState.WAITING.name, attempt = 0, leaseUntil = null, nextAttemptAt = null, errorCategory = null,
+                    inputRevision = 1, modelConfigRef = null, createdAt = clock(), updatedAt = clock(),
+                ),
+            )
+            if (!isMeeting) db.captureDao().insertJob(
                 JobEntity(
                     id = UUID.randomUUID().toString(), captureId = captureId, kind = JobKind.EXTRACT.name,
                     idempotencyKey = "${JobKind.EXTRACT.name.lowercase(Locale.ROOT)}:$captureId:r1",

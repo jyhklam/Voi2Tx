@@ -58,6 +58,10 @@ interface ProcessingDao {
     )
     suspend fun requeue(captureId: String, kind: String, now: Long): Int
 
+    /** The state of a capture's latest job of one kind, or null if it has none. */
+    @Query("SELECT state FROM job WHERE captureId = :captureId AND kind = :kind ORDER BY inputRevision DESC, createdAt DESC LIMIT 1")
+    fun observeLatestState(captureId: String, kind: String): kotlinx.coroutines.flow.Flow<String?>
+
     @Query("SELECT * FROM job WHERE id = :id")
     suspend fun job(id: String): JobEntity?
 

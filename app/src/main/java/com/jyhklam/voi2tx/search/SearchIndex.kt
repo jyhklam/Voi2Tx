@@ -444,7 +444,7 @@ class SearchIndex(
             val c = dao.captureText(id)
             if (c == null) null else {
                 val text = (c.transcript ?: c.sourceText).orEmpty()
-                val body = listOfNotNull(text.takeIf { it.isNotBlank() }, c.markNotes?.takeIf { it.isNotBlank() }, c.placeLabel?.takeIf { it.isNotBlank() }).joinToString("\n")
+                val body = listOfNotNull(text.takeIf { it.isNotBlank() }, c.markNotes?.takeIf { it.isNotBlank() }, c.summaryText?.takeIf { it.isNotBlank() }, c.placeLabel?.takeIf { it.isNotBlank() }).joinToString("\n")
                 val filedTopics = knowledge.entriesForCapture(id).flatMap { knowledge.linksForEntry(it.id) }.map { it.topicId }
                 val topicRows = (listOfNotNull(c.selectedTopicId) + filedTopics).distinct().mapNotNull { knowledge.topic(it) }
                 Content(

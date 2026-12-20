@@ -102,6 +102,8 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
             }
         }
         if (!isStopped) container.extraction.runPending(isStopped = { isStopped })
+        // Meeting summaries come after quick notes are transcribed and sorted.
+        if (!isStopped) container.summaries.runPending(isStopped = { isStopped })
         // Meaning search: vectors for new or edited records, when a search model is active.
         if (!isStopped) runCatching { container.search.embedPending(isStopped = { isStopped }) }
         return Result.success()

@@ -93,6 +93,16 @@ class TranscriptionServiceTest {
     }
 
     @Test
+    fun aTranscribedMeetingIsQueuedForASummary() = runBlocking {
+        installModel()
+        val meeting = recordMeeting()
+        val note = record()
+        stt.runPending({ false })
+        assertEquals(JobState.WAITING.name, job(meeting, JobKind.SUMMARIZE).state)
+        assertTrue(db.captureDao().jobsFor(note).none { it.kind == JobKind.SUMMARIZE.name })
+    }
+
+    @Test
     fun aLongMeetingKeepsMoreThanAQuickNote() = runBlocking {
         installModel()
         engine.text = "a".repeat(150_000)
