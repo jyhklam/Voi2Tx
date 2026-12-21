@@ -441,8 +441,8 @@ class TranscriptionService(
         const val MAX_TEXT = 100_000
         /** Meetings and lectures run long: about 7 hours of speech. */
         const val MAX_MEETING_TEXT = 400_000
-        /** Audio is decoded and transcribed five minutes at a time to bound memory use. */
-        const val CHUNK_SECONDS = 300
+        /** Audio is decoded and transcribed two minutes at a time: bounds memory, and a run stopped by the phone loses at most one piece. */
+        const val CHUNK_SECONDS = 120
         const val MAX_ATTEMPTS = 3
         private const val LEASE_MILLIS = 30L * 60 * 1000
         private const val RETRY_BASE_MILLIS = 60_000L

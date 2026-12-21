@@ -69,6 +69,10 @@ fun MeetingsScreen(
     onBack: () -> Unit = {},
     /** An import being copied in, if any; Import is off until it finishes. */
     importing: com.jyhklam.voi2tx.data.ImportProgress? = null,
+    /** How to let transcription carry on in the background, or null when there is nothing to suggest. */
+    backgroundTip: BackgroundTip? = null,
+    /** "battery", "appLaunch" or "dismiss". */
+    onBackgroundAction: (String) -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
     Column(modifier.fillMaxSize()) {
@@ -100,6 +104,10 @@ fun MeetingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
+            }
+            val transcribing = meetings.any { it.sttState == JobState.RUNNING || it.sttState == JobState.READY || it.sttState == JobState.WAITING }
+            if (backgroundTip != null && transcribing) {
+                item { BackgroundTipCard(backgroundTip, onBackgroundAction) }
             }
             if (importing != null) {
                 item {
@@ -242,3 +250,25 @@ internal fun formatStamp(millis: Long): String {
 /** "0.8×", "1×", "1.25×". */
 internal fun speedLabel(speed: Float): String =
     (if (speed % 1f == 0f) speed.toInt().toString() else speed.toBigDecimal().stripTrailingZeros().toPlainString()) + "×"
+
+/** What the background tip offers: the battery exemption (until allowed) and the phone maker's App launch page. */
+data class BackgroundTip(val askBattery: Boolean, val appLaunch: Boolean)
+
+@Composable
+private fun BackgroundTipCard(tip: BackgroundTip, onAction: (String) -> Unit) {
+    androidx.compose.material3.Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.background_tip_title), fontWeight = FontWeight.SemiBold)
+            Text(stringResource(if (tip.appLaunch) R.string.background_tip_body_honor else R.string.background_tip_body), style = MaterialTheme.typography.bodyMedium)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (tip.askBattery) Button(onClick = { onAction("battery") }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.background_allow)) }
+                if (tip.appLaunch) OutlinedButton(onClick = { onAction("appLaunch") }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.background_app_launch)) }
+                androidx.compose.material3.TextButton(onClick = { onAction("dismiss") }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.got_it)) }
+            }
+        }
+    }
+}

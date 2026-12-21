@@ -869,4 +869,9 @@
     <string name="people_delete_title">Delete %1$s?</string>
     <string name="people_delete_body">Removes %1$s and their voice profile from this phone. Their past lines show Speaker numbers again.</string>
     <string name="people_privacy">Voices stay on this phone. They are never exported or shared.</string>
+    <string name="background_tip_title">Keep transcribing when you leave the app</string>
+    <string name="background_tip_body">The phone may pause Voi2Tx in the background, so long recordings take much longer. Allow background use to let it carry on.</string>
+    <string name="background_tip_body_honor">This phone stops apps in the background, so long recordings start their current part again and again. Allow background use, then in App launch set Voi2Tx to Manage manually with all three switches on.</string>
+    <string name="background_allow">Allow background use</string>
+    <string name="background_app_launch">Open App launch</string>
 </resources>

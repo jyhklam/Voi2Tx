@@ -212,6 +212,26 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
     val meetingWaiting by meetingsVm.waiting.collectAsStateWithLifecycle()
     val playbackSpeed by container.preferences.playbackSpeed.collectAsStateWithLifecycle()
     val movingPictureTipSeen by container.preferences.movingPictureTipSeen.collectAsStateWithLifecycle()
+    val backgroundTipSeen by container.preferences.backgroundTipSeen.collectAsStateWithLifecycle()
+    // Re-read when coming back from Android's settings.
+    var batteryExempt by remember { mutableStateOf(com.jyhklam.voi2tx.system.BackgroundSettings.ignoringBatteryOptimisation(context)) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                batteryExempt = com.jyhklam.voi2tx.system.BackgroundSettings.ignoringBatteryOptimisation(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val appLaunch = com.jyhklam.voi2tx.system.BackgroundSettings.hasAppLaunch(android.os.Build.MANUFACTURER)
+    // Honor/Huawei stop apps even when exempt, so their card stays until dismissed; elsewhere it goes once allowed.
+    val backgroundTip = when {
+        backgroundTipSeen -> null
+        !batteryExempt || appLaunch -> com.jyhklam.voi2tx.ui.meetings.BackgroundTip(askBattery = !batteryExempt, appLaunch = appLaunch)
+        else -> null
+    }
     var newMeeting by rememberSaveable { mutableStateOf(false) }
     var importMeeting by rememberSaveable { mutableStateOf(false) }
     var pendingImport by rememberSaveable { mutableStateOf<String?>(null) }
@@ -618,6 +638,14 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                             modifier = m,
                             onBack = ::back,
                             importing = importing,
+                            backgroundTip = backgroundTip,
+                            onBackgroundAction = { action ->
+                                when (action) {
+                                    "battery" -> com.jyhklam.voi2tx.system.BackgroundSettings.askBatteryExemption(context)
+                                    "appLaunch" -> com.jyhklam.voi2tx.system.BackgroundSettings.openAppLaunch(context, android.os.Build.MANUFACTURER)
+                                    else -> container.preferences.setBackgroundTipSeen()
+                                }
+                            },
                         )
                         route?.startsWith("meeting:") == true -> key(route) {
                             val meetingId = route.removePrefix("meeting:")

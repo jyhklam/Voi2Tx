@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1
+
+Long transcriptions carry on after you leave the app.
+
+- Progress is saved every two minutes of audio (was five), so when the phone stops the app it loses at most one short piece.
+- Meetings shows a card while a transcription runs: "Allow background use" asks Android to leave Voi2Tx running, and on Honor and Huawei phones "Open App launch" goes to the page where Voi2Tx can be set to Manage manually.
+
 ## 1.2.0
 
 Who said what in meetings, worked out on the phone.

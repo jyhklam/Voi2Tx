@@ -216,7 +216,7 @@ class TranscriptionServiceTest {
         // Stop as soon as the meeting has stepped aside for the note, leaving it waiting.
         service.runPending({ noteRecorded && runBlocking { job(meeting, JobKind.TRANSCRIBE).state } == JobState.READY.name })
         assertEquals(JobState.READY.name, job(meeting, JobKind.TRANSCRIBE).state)
-        assertEquals(33, service.savedPercent(meeting, 900_000))
+        assertEquals(13, service.savedPercent(meeting, 900_000)) // one two-minute piece of fifteen minutes
         assertNull(service.savedPercent(meeting, null))
         val d = deletion.delete(meeting, alsoLinked = false)
         assertEquals(JobState.CANCELED.name, job(meeting, JobKind.TRANSCRIBE).state)
@@ -386,8 +386,8 @@ class TranscriptionServiceTest {
         val id = record()
         service.runPending({ false })
         assertTrue(engine.languages.drop(1).all { it == "ms" })
-        // 700 s in 300 s chunks: three calls after the smoke test.
-        assertEquals(4, engine.languages.size)
+        // 700 s in 120 s pieces (saved every two minutes of audio): six calls after the smoke test.
+        assertEquals(7, engine.languages.size)
         assertEquals("ms", stt.observeTranscripts(id).first().single().language)
     }
 
@@ -398,18 +398,18 @@ class TranscriptionServiceTest {
         val service = TranscriptionService(db, storage, models, engine, FakeDecoder(seconds = 700), knowledge, scheduler, language = { language }, clock = { now })
         val id = record()
         val before = engine.languages.size // the model's smoke test
-        // Stopped after the first of three pieces.
+        // Stopped after the first of six pieces.
         assertEquals(0, service.runPending({ engine.languages.size - before >= 1 }))
         assertEquals(1, engine.languages.size - before)
         assertEquals(JobState.READY.name, job(id, JobKind.TRANSCRIBE).state)
         val checkpoint = File(storage.dir(StorageRoot.DOWNLOADS), "staging/transcription/$id.json")
         assertTrue(checkpoint.isFile)
-        // The next run transcribes only the two pieces left, and the transcript has all three.
+        // The next run transcribes only the five pieces left, and the transcript has all six.
         assertEquals(1, service.runPending({ false }))
-        assertEquals(3, engine.languages.size - before)
+        assertEquals(6, engine.languages.size - before)
         val t = service.observeTranscripts(id).first().single()
-        assertEquals(3, Regex("hello world").findAll(t.text).count())
-        assertEquals(3, org.json.JSONArray(db.modelDao().originalTranscript(id)!!.segmentsJson).length())
+        assertEquals(6, Regex("hello world").findAll(t.text).count())
+        assertEquals(6, org.json.JSONArray(db.modelDao().originalTranscript(id)!!.segmentsJson).length())
         assertTrue(!checkpoint.exists())
     }
 
@@ -422,9 +422,9 @@ class TranscriptionServiceTest {
         service.runPending({ engine.languages.size - before >= 2 })
         language = "zh"
         service.runPending({ false })
-        // Two pieces in the first language, then all three again in the new one.
-        assertEquals(5, engine.languages.size - before)
-        assertEquals(listOf("zh", "zh", "zh"), engine.languages.takeLast(3))
+        // Two pieces in the first language, then all six again in the new one.
+        assertEquals(8, engine.languages.size - before)
+        assertEquals(List(6) { "zh" }, engine.languages.takeLast(6))
         assertEquals(1, service.observeTranscripts(id).first().size)
     }
 
@@ -471,8 +471,8 @@ class TranscriptionServiceTest {
         assertEquals(JobState.READY.name, job(id, JobKind.TRANSCRIBE).state)
         assertTrue(scheduler.queueRuns > runs)
         assertEquals(1, service.runPending({ false }))
-        assertEquals(3, engine.languages.size - before) // only the two unfinished pieces ran again
-        assertEquals(3, Regex("hello world").findAll(service.observeTranscripts(id).first().single().text).count())
+        assertEquals(6, engine.languages.size - before) // only the five unfinished pieces ran again
+        assertEquals(6, Regex("hello world").findAll(service.observeTranscripts(id).first().single().text).count())
     }
 
     @Test
@@ -541,7 +541,7 @@ class TranscriptionServiceTest {
         assertTrue(File(storage.dir(StorageRoot.DOWNLOADS), "staging/transcription/$id.json").isFile)
         deletion.undo(d!!)
         assertEquals(1, service.runPending({ false }))
-        assertEquals(3, engine.languages.size - before)
+        assertEquals(6, engine.languages.size - before) // one piece before, five after
     }
 
     /** "Time so far" after pressing Transcribe again counts from the restart, not from days ago. */
@@ -579,7 +579,7 @@ class TranscriptionServiceTest {
         now += 60_000
         val restarted = TranscriptionService(db, storage, models, engine, FakeDecoder(seconds = 1_500), knowledge, scheduler, language = { language }, clock = { now }, processStartedAt = now)
         assertEquals(1, restarted.runPending({ false }))
-        assertEquals(5, engine.languages.size - before) // 2 before the kill + 3 after, none twice
+        assertEquals(13, engine.languages.size - before) // 2 before the kill + 11 after, none twice
     }
 
     /** Progress saved by v1.0.1 has no start time; "time so far" must not count from 1970 ("499354 h so far"). */
@@ -597,13 +597,13 @@ class TranscriptionServiceTest {
             parentFile!!.mkdirs()
             writeText(
                 org.json.JSONObject().put("modelId", "tiny").put("version", "1").put("language", org.json.JSONObject.NULL)
-                    .put("audioBytes", bytes).put("chunkSeconds", 300).put("chunksDone", 1).put("detected", org.json.JSONObject.NULL)
+                    .put("audioBytes", bytes).put("chunkSeconds", 120).put("chunksDone", 1).put("detected", org.json.JSONObject.NULL)
                     .put("texts", org.json.JSONArray(listOf("hello world"))).put("segments", org.json.JSONArray()).toString(),
             )
         }
         val before = engine.languages.size
         assertEquals(1, service.runPending({ false }))
-        assertEquals(2, engine.languages.size - before) // the saved piece was reused
+        assertEquals(5, engine.languages.size - before) // the saved piece was reused
         assertTrue(seen.filterNotNull().all { it.startedAt == now })
     }
 

@@ -73,6 +73,16 @@ class AppPreferences(context: Context) {
     /** The "turn off Moving picture" tip on the meeting recording screen is shown until dismissed once. */
     val movingPictureTipSeen: StateFlow<Boolean> = _movingPictureTipSeen
 
+    private val _backgroundTipSeen = MutableStateFlow(prefs.getBoolean(KEY_BACKGROUND_TIP, false))
+
+    /** The "keep transcribing in the background" card on Meetings is shown until dismissed once. */
+    val backgroundTipSeen: StateFlow<Boolean> = _backgroundTipSeen
+
+    fun setBackgroundTipSeen() {
+        prefs.edit().putBoolean(KEY_BACKGROUND_TIP, true).apply()
+        _backgroundTipSeen.value = true
+    }
+
     fun setMovingPictureTipSeen() {
         prefs.edit().putBoolean(KEY_MOVING_PICTURE_TIP, true).apply()
         _movingPictureTipSeen.value = true
@@ -192,6 +202,7 @@ class AppPreferences(context: Context) {
         const val KEY_RETENTION_DAYS = "storage.retentionDays"
         const val KEY_PLAYBACK_SPEED = "playback.speed"
         const val KEY_MOVING_PICTURE_TIP = "meetings.movingPictureTipSeen"
+        const val KEY_BACKGROUND_TIP = "meetings.backgroundTipSeen"
         const val KEY_DIAG_MASTER = "diagnostics.master"
         const val KEY_DIAG_CATEGORIES = "diagnostics.categories"
         const val KEY_DIAG_LEVEL = "diagnostics.level"
