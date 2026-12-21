@@ -35,6 +35,8 @@ data class MeetingSummaryEntity(
     val slidesName: String?,
     val createdAt: Long,
     val updatedAt: Long,
+    /** The speaker names the summary was written with ([com.jyhklam.voi2tx.speakers.SpeakerNames.fingerprint]), to tell when they changed since. */
+    val speakerNames: String? = null,
 )
 
 @Dao

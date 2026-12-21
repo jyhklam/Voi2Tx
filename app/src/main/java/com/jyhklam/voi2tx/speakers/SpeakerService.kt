@@ -79,7 +79,14 @@ class SpeakerService(
             scheduleRetry()
             return@withContext 0
         }
-        val engine = opened.getOrNull() ?: return@withContext 0
+        val engine = opened.getOrNull() ?: run {
+            // No speaker models (or the setting is off): give up on waiting jobs so their summaries are written without names.
+            while (true) {
+                val job = claim() ?: break
+                finish(job, JobState.FAILED_PERMANENT, "NO_MODELS")
+            }
+            return@withContext 0
+        }
         var done = 0
         engine.use { e ->
             while (!isStopped()) {
@@ -115,6 +122,8 @@ class SpeakerService(
             val aboutPeople = job.modelConfigRef?.removePrefix(ABOUT)?.toIntOrNull() ?: -1
             val totalWindows = ((capture.durationMillis ?: 0L) / 1000 / windowSeconds + 1).toInt().coerceAtLeast(1)
             progress.set(SpeakerRun(captureId, 0))
+            // "About N people" is given to the clustering only when the whole recording is one window; otherwise it limits the linked groups.
+            val oneWindow = (capture.durationMillis ?: 0L) <= windowSeconds * 1000L
 
             val clusters = mutableListOf<WindowCluster>()
             val turns = mutableListOf<WindowTurn>()
@@ -123,7 +132,7 @@ class SpeakerService(
                 if (isStopped()) throw Stop()
                 if (window > 0 && (jobs.quickNoteWaiting(clock()) || jobs.noteToSortSince(job.updatedAt) || othersWaiting())) throw StepAside()
                 val offset = window.toLong() * windowSeconds * 1000
-                val local = engine.diarize(pcm, aboutPeople)
+                val local = engine.diarize(pcm, if (oneWindow) aboutPeople else -1)
                 for ((cluster, own) in local.groupBy { it.speaker }) {
                     val vector = engine.embed(speech(pcm, own))
                     clusters += WindowCluster(window, cluster, vector, own.sumOf { it.endMillis - it.startMillis }, offset + own.minOf { it.startMillis })
@@ -140,7 +149,7 @@ class SpeakerService(
             val oldRows = dao.speakers(captureId)
             val old = oldRows.map { OldSpeaker(it.number, it.personId, it.vector?.let(Vectors::unpack), it.source == VoiceMatch.MANUAL) }
             val profiles = model?.let { m -> dao.profiles(m).map { Profile(it.personId, Vectors.unpack(it.vector)) } }.orEmpty()
-            val picks = VoiceMatch.pick(VoiceMatch.link(clusters), profiles, old)
+            val picks = VoiceMatch.pick(VoiceMatch.link(clusters).let { if (oneWindow) it else VoiceMatch.limit(it, aboutPeople) }, profiles, old)
             val numberOf = HashMap<Pair<Int, Int>, Int>()
             picks.forEach { p -> p.members.forEach { numberOf[it] = p.number } }
             val finalTurns = turns.mapNotNull { t -> numberOf[t.window to t.cluster]?.let { Turn(t.start, t.end, it) } }.sortedBy { it.startMillis }
@@ -148,7 +157,21 @@ class SpeakerService(
             db.withTransaction {
                 val latest = db.modelDao().latestTranscript(captureId) ?: return@withTransaction
                 val lines = TranscriptLines.parse(latest.segmentsJson, latest.text)
-                val remapped = lines.map { l -> if (l.manual) l.copy(speaker = l.speaker?.let { remap(it, old, picks) }) else l }
+                // Lines set by hand keep a speaker even when no voice found this time matches theirs.
+                val all = picks.toMutableList()
+                val kept = HashMap<Int, Int>()
+                fun keep(n: Int): Int? {
+                    remap(n, old, picks)?.let { return it }
+                    kept[n]?.let { return it }
+                    val row = oldRows.firstOrNull { it.number == n } ?: return null
+                    val number = row.personId?.let { id -> all.firstOrNull { it.personId == id }?.number }
+                        ?: ((all.maxOfOrNull { it.number } ?: 0) + 1).also { number ->
+                            all += SpeakerPick(number, row.personId, VoiceMatch.MANUAL, null, row.vector?.let(Vectors::unpack) ?: FloatArray(0), 0, emptyList(), oldNumber = n)
+                        }
+                    kept[n] = number
+                    return number
+                }
+                val remapped = lines.map { l -> if (l.manual) l.copy(speaker = l.speaker?.let(::keep)) else l }
                 val assigned = SpeakerAssign.assign(remapped, finalTurns)
                 db.modelDao().insertTranscript(
                     latest.copy(
@@ -156,7 +179,7 @@ class SpeakerService(
                         segmentsJson = TranscriptLines.toJson(assigned), origin = SPEAKERS, createdAt = clock(),
                     ),
                 )
-                dao.replaceSpeakers(captureId, picks.map { p -> p.toEntity(captureId, assigned) })
+                dao.replaceSpeakers(captureId, all.map { p -> p.toEntity(captureId, assigned) })
                 if (model != null) learn(model, picks, oldRows.mapNotNull { it.personId }.toSet())
                 db.meetingDao().touchMeeting(captureId, clock())
                 finish(job, JobState.SUCCEEDED, null)
@@ -233,7 +256,12 @@ class SpeakerService(
 
     private suspend fun claim(): JobEntity? = db.withTransaction {
         val now = clock()
-        val job = jobs.nextRunnable(JobKind.SPEAKERS.name, now, processStartedAt) ?: return@withTransaction null
+        var job = jobs.nextRunnable(JobKind.SPEAKERS.name, now, processStartedAt) ?: return@withTransaction null
+        // A run claimed this many times without finishing was killed each time (no checkpoints): stop, so the summary goes ahead.
+        while (job.attempt >= MAX_ATTEMPTS) {
+            finish(job, JobState.FAILED_PERMANENT, "KILLED")
+            job = jobs.nextRunnable(JobKind.SPEAKERS.name, now, processStartedAt) ?: return@withTransaction null
+        }
         val claimed = job.copy(state = JobState.RUNNING.name, attempt = job.attempt + 1, leaseUntil = now + LEASE_MILLIS, updatedAt = now)
         jobs.updateJob(claimed)
         claimed

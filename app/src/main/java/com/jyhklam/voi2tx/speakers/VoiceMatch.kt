@@ -53,6 +53,28 @@ object VoiceMatch {
         return groups
     }
 
+    /**
+     * "About [people] people": joins the two most alike groups, even from one window, until there are
+     * no more than [people]. Long meetings are clustered freely per window and limited here, since
+     * forcing the number on a window where fewer spoke splits voices. A value below 1 changes nothing.
+     */
+    fun limit(groups: List<List<WindowCluster>>, people: Int): List<List<WindowCluster>> {
+        if (people < 1) return groups
+        val out = groups.map { it.toMutableList() }.toMutableList()
+        while (out.size > people) {
+            var best = -2f
+            var bi = 0
+            var bj = 1
+            for (i in out.indices) for (j in i + 1 until out.size) {
+                val sim = average(out[i], out[j])
+                if (sim > best) { best = sim; bi = i; bj = j }
+            }
+            out[bi].addAll(out[bj])
+            out.removeAt(bj)
+        }
+        return out
+    }
+
     private fun average(a: List<WindowCluster>, b: List<WindowCluster>): Float {
         var sum = 0f
         for (x in a) for (y in b) sum += Vectors.cosine(x.vector, y.vector)

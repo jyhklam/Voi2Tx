@@ -36,4 +36,18 @@ class SpeakerNamesTest {
             SpeakerNames.transcriptText("Weekly", lines, names) { "0:%02d".format(it / 1000) },
         )
     }
+
+    @Test
+    fun aSummaryIsOutOfDateOnlyWhenANameItUsedChanged() {
+        val now = listOf(
+            NamedSpeaker(1, "tan", "Mr Tan", false, false, 1),
+            NamedSpeaker(2, null, null, false, false, 1),
+            NamedSpeaker(3, "me", "Joy", true, false, 1),
+        )
+        assertEquals(false, SpeakerNames.namesChanged("1=Mr Tan\n2=Speaker 2\n3=Me", now))
+        assertEquals(true, SpeakerNames.namesChanged("1=Speaker 1\n2=Speaker 2\n3=Me", now))
+        // Written before v1.2, or without speakers: nothing to compare.
+        assertEquals(false, SpeakerNames.namesChanged(null, now))
+        assertEquals(false, SpeakerNames.namesChanged("", now))
+    }
 }

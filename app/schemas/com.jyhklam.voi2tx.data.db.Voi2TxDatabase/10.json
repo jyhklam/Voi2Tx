@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 10,
-    "identityHash": "26de4d43154bf1fa85dcc7d8c46c631e",
+    "identityHash": "6b510789c91920a62115c8e580dc4996",
     "entities": [
       {
         "tableName": "capture",
@@ -2354,7 +2354,7 @@
       },
       {
         "tableName": "meeting_summary",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`captureId` TEXT NOT NULL, `summaryJson` TEXT, `partsJson` TEXT NOT NULL, `partCount` INTEGER NOT NULL, `edited` INTEGER NOT NULL, `language` TEXT NOT NULL, `modelRef` TEXT, `promptVersion` INTEGER NOT NULL, `transcriptVersion` INTEGER, `searchText` TEXT NOT NULL, `slidesUri` TEXT, `slidesName` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`captureId`), FOREIGN KEY(`captureId`) REFERENCES `capture`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`captureId` TEXT NOT NULL, `summaryJson` TEXT, `partsJson` TEXT NOT NULL, `partCount` INTEGER NOT NULL, `edited` INTEGER NOT NULL, `language` TEXT NOT NULL, `modelRef` TEXT, `promptVersion` INTEGER NOT NULL, `transcriptVersion` INTEGER, `searchText` TEXT NOT NULL, `slidesUri` TEXT, `slidesName` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `speakerNames` TEXT, PRIMARY KEY(`captureId`), FOREIGN KEY(`captureId`) REFERENCES `capture`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
         "fields": [
           {
             "fieldPath": "captureId",
@@ -2439,6 +2439,12 @@
             "columnName": "updatedAt",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "speakerNames",
+            "columnName": "speakerNames",
+            "affinity": "TEXT",
+            "notNull": false
           }
         ],
         "primaryKey": {
@@ -2652,7 +2658,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '26de4d43154bf1fa85dcc7d8c46c631e')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6b510789c91920a62115c8e580dc4996')"
     ]
   }
 }

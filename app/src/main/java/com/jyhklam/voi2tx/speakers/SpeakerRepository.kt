@@ -88,7 +88,7 @@ class SpeakerRepository(
      * Line [lineIndex] (or, when null, every line of speaker [from]) was said by [target]. A line given to
      * a person not yet speaking in this meeting gets a new speaker number for them.
      */
-    suspend fun assign(captureId: String, lineIndex: Int?, from: Int, target: AssignTarget) = db.withTransaction {
+    suspend fun assign(captureId: String, lineIndex: Int?, from: Int?, target: AssignTarget) = db.withTransaction {
         val person: Pair<String?, String?>? = when (target) { // (existing person id, or a new name)
             is AssignTarget.Speaker -> null
             is AssignTarget.Person -> target.id to null
@@ -97,9 +97,9 @@ class SpeakerRepository(
         }
         val isMe = target is AssignTarget.Me
         when {
-            target is AssignTarget.Speaker && lineIndex == null -> merge(captureId, from, target.number)
+            target is AssignTarget.Speaker && lineIndex == null -> merge(captureId, requireNotNull(from), target.number)
             target is AssignTarget.Speaker -> moveLine(captureId, lineIndex!!, target.number)
-            lineIndex == null -> name(captureId, from, person!!.first, person.second, isMe)
+            lineIndex == null -> name(captureId, requireNotNull(from), person!!.first, person.second, isMe)
             else -> {
                 val existing = person!!.first?.let { id -> dao.speakers(captureId).firstOrNull { it.personId == id } }
                 if (existing != null) {

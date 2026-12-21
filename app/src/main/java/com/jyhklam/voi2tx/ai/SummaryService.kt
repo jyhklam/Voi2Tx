@@ -164,7 +164,10 @@ class SummaryService(
             val names = speakerNames(captureId).takeIf { lines.any { it.speaker != null } }.orEmpty()
             val parts = SummaryContract.parts(lines, partBudget, names)
             val done = if (row.transcriptVersion == transcript.version && row.partCount == parts.size) decodeParts(row.partsJson) else linkedMapOf()
-            var current = row.copy(partCount = parts.size, transcriptVersion = transcript.version, partsJson = encodeParts(done), updatedAt = clock())
+            var current = row.copy(
+                partCount = parts.size, transcriptVersion = transcript.version, partsJson = encodeParts(done), updatedAt = clock(),
+                speakerNames = com.jyhklam.voi2tx.speakers.SpeakerNames.fingerprint(names),
+            )
             dao.upsert(current)
 
             var first = true

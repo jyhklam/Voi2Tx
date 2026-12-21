@@ -769,6 +769,7 @@
     <string name="speaker_share">%1$s %2$d%%</string>
     <string name="speaker_share_sheet">%1$s · %2$d%%</string>
     <string name="speaker_who">Who is this?</string>
+    <string name="speaker_who_said">Who said this?</string>
     <string name="speaker_in_meeting">In this meeting</string>
     <string name="people">People</string>
     <string name="speaker_new_person">New person…</string>

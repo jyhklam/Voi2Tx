@@ -45,4 +45,21 @@ object SpeakerNames {
             .map { (names[it.number] ?: "") to Math.round(it.talkMillis * 100.0 / total).toInt() }
             .filter { it.first.isNotEmpty() && it.second > 0 }
     }
+
+    /** The names a summary was written with, in a form to compare later: "1=Mr Tan\n2=Speaker 2". */
+    fun fingerprint(names: Map<Int, String>): String =
+        names.toSortedMap().entries.joinToString("\n") { "${it.key}=${it.value}" }
+
+    /** True when a summary written with [stored] names would now read differently (a speaker was named, renamed or merged). */
+    fun namesChanged(stored: String?, now: List<NamedSpeaker>): Boolean {
+        if (stored.isNullOrEmpty()) return false
+        val current = now.associate { s ->
+            s.number to when {
+                s.name == null -> "Speaker ${s.number}"
+                s.isMe -> ME
+                else -> s.name
+            }
+        }
+        return fingerprint(current) != stored
+    }
 }

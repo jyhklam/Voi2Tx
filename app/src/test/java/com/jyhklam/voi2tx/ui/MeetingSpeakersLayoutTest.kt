@@ -5,6 +5,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.jyhklam.voi2tx.data.db.PersonRow
@@ -137,5 +139,23 @@ class MeetingSpeakersLayoutTest {
     fun runningShowsProgress() {
         show(SpeakersUi(job = JobState.RUNNING, percent = 40, available = true), lines.map { it.copy(speaker = null) })
         compose.onNodeWithText("Telling speakers apart · 40%").assertExists()
+    }
+
+    @Test
+    fun anyLineCanBeGivenASpeakerByLongPress() {
+        show(found)
+        compose.onNodeWithText("Let us start with the budget").performTouchInput { longClick() }
+        compose.onNodeWithText("Who is this?").assertExists()
+        compose.onNodeWithText("Ali").performClick()
+        compose.onNodeWithText("Just this line").performClick()
+        assertEquals(SpeakerAction.Assign(1, 1, SpeakerTarget.Person("ali")), actions.last())
+    }
+
+    @Test
+    fun anUnlabelledLineCanBeGivenASpeaker() {
+        show(found, lines.mapIndexed { i, l -> if (i == 1) l.copy(speaker = null) else l })
+        compose.onNodeWithText("Let us start with the budget").performTouchInput { longClick() }
+        compose.onNodeWithText("Ali").performClick()
+        assertEquals(SpeakerAction.Assign(1, null, SpeakerTarget.Person("ali")), actions.last())
     }
 }

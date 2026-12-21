@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -115,7 +116,7 @@ fun MeetingScreen(
     var editingLine by remember { mutableStateOf<TranscriptLine?>(null) }
     var confirmDeleteMark by remember { mutableStateOf<MeetingMark?>(null) }
     // A name tapped: (speaker, line or null for all their lines).
-    var naming by remember { mutableStateOf<Pair<Int, Int?>?>(null) }
+    var naming by remember { mutableStateOf<Pair<Int?, Int?>?>(null) }
     var speakerList by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize()) {
@@ -151,7 +152,7 @@ fun MeetingScreen(
             MeetingTab.AUDIO -> AudioTab(meeting, marks, playState, speed, onPlayPause, onSeek, onSkip, onSpeed, onLineTap, { editingMark = it }, photoFile)
             MeetingTab.TRANSCRIPT -> TranscriptTab(
                 lines, marks, edited, playState, onLineTap, { editingLine = it }, onRestoreOriginal, onCopy, onShare,
-                speakers, onSpeakers, onName = { line -> line.speaker?.let { naming = it to line.index } }, onSpeakerList = { speakerList = true },
+                speakers, onSpeakers, onName = { line -> naming = line.speaker to line.index }, onSpeakerList = { speakerList = true },
             )
             MeetingTab.SUMMARY -> SummaryTab(meeting, summary, onSummary)
         }
@@ -422,6 +423,7 @@ private fun byTime(lines: List<TranscriptLine>, marks: List<MeetingMark>): List<
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun TranscriptTab(
     lines: List<TranscriptLine>,
@@ -490,13 +492,23 @@ private fun TranscriptTab(
                     }
                     val current = position != null && position >= line.startMillis && position < line.endMillis
                     val editLabel = stringResource(R.string.edit_line)
+                    val whoLabel = stringResource(R.string.speaker_who_said)
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
                             .background(if (current) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
-                            .semantics(mergeDescendants = true) { customActions = listOf(CustomAccessibilityAction(editLabel) { onEdit(line); true }) }
-                            .clickable { onPlayFrom(line.startMillis) }
+                            .semantics(mergeDescendants = true) {
+                                customActions = listOfNotNull(
+                                    CustomAccessibilityAction(editLabel) { onEdit(line); true },
+                                    if (hasSpeakers) CustomAccessibilityAction(whoLabel) { onName(line); true } else null,
+                                )
+                            }
+                            .combinedClickable(
+                                onClick = { onPlayFrom(line.startMillis) },
+                                // Long-press any line, headed or not, to say who said it.
+                                onLongClick = if (hasSpeakers) ({ onName(line) }) else null,
+                            )
                             .padding(vertical = 6.dp, horizontal = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {

@@ -344,4 +344,21 @@ class SummaryServiceTest {
         assertEquals(1, service.runPending { false })
         assertEquals(JobState.SUCCEEDED.name, job().state)
     }
+
+    @Test
+    fun theSummaryRemembersTheSpeakerNamesItUsed() = runBlocking {
+        meeting(lines = 3)
+        val t = db.modelDao().latestTranscript("m")!!
+        val lines = com.jyhklam.voi2tx.stt.TranscriptLines.parse(t.segmentsJson, t.text).mapIndexed { i, l -> l.copy(speaker = 1 + i % 2) }
+        db.modelDao().insertTranscript(t.copy(id = "t2", version = 2, segmentsJson = com.jyhklam.voi2tx.stt.TranscriptLines.toJson(lines)))
+        db.speakerDao().upsertPerson(com.jyhklam.voi2tx.data.db.PersonEntity("tan", "Mr Tan", false, 1, 1, null))
+        db.speakerDao().insertSpeakers(
+            listOf(
+                com.jyhklam.voi2tx.data.db.MeetingSpeakerEntity("m", 1, "tan", null, 1, "MANUAL", null),
+                com.jyhklam.voi2tx.data.db.MeetingSpeakerEntity("m", 2, null, null, 1, "AUTO", null),
+            ),
+        )
+        service.runPending { false }
+        assertEquals("1=Mr Tan\n2=Speaker 2", summary()!!.speakerNames)
+    }
 }

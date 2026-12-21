@@ -81,4 +81,22 @@ class SpeakerAssignTest {
         assertEquals(1, out.size)
         assertEquals(1, out[0].speaker)
     }
+
+    @Test
+    fun oneCharacterOverABoundaryIsNotSplitOff() {
+        // "我们下周发布吧": the next speaker's turn starts 150 ms early, inside the last character.
+        val line = TranscriptLine(0, 0, 1_400, "我们下周发布吧", words = (0 until 7).map { LineWord(it * 200L, it * 200L + 200, it + 1) })
+        val out = SpeakerAssign.assign(listOf(line), listOf(Turn(0, 1_250, 1), Turn(1_250, 3_000, 2)))
+        assertEquals(listOf("我们下周发布吧"), out.map { it.text })
+        assertEquals(listOf(1), out.map { it.speaker })
+    }
+
+    @Test
+    fun aBackchannelInsideALineDoesNotTakeItsWords() {
+        // Speaker 1 says "mm" (1.0-1.5 s) during speaker 2's sentence: a tie on that word goes to the longer turn.
+        val line = TranscriptLine(0, 0, 2_500, "we ship it next week", words = (0 until 5).map { LineWord(it * 500L, it * 500L + 500, listOf(2, 7, 10, 15, 20)[it]) })
+        val out = SpeakerAssign.assign(listOf(line), listOf(Turn(0, 2_500, 2), Turn(1_000, 1_500, 1)))
+        assertEquals(listOf("we ship it next week"), out.map { it.text })
+        assertEquals(listOf(2), out.map { it.speaker })
+    }
 }

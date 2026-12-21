@@ -57,7 +57,7 @@ sealed interface SpeakerTarget {
 
 sealed interface SpeakerAction {
     /** [lineIndex] null: all of speaker [from]'s lines. */
-    data class Assign(val lineIndex: Int?, val from: Int, val target: SpeakerTarget) : SpeakerAction
+    data class Assign(val lineIndex: Int?, val from: Int?, val target: SpeakerTarget) : SpeakerAction
     data class RenamePerson(val personId: String, val name: String) : SpeakerAction
     data class Merge(val from: Int, val into: Int) : SpeakerAction
     data class Split(val lineIndex: Int, val at: Int) : SpeakerAction
@@ -91,7 +91,7 @@ fun shareOf(s: NamedSpeaker, all: List<NamedSpeaker>): Int {
  */
 @Composable
 fun SpeakerSheet(
-    from: Int,
+    from: Int?,
     lineIndex: Int?,
     ui: SpeakersUi,
     onAction: (SpeakerAction) -> Unit,
@@ -100,10 +100,11 @@ fun SpeakerSheet(
     var target by remember { mutableStateOf<SpeakerTarget?>(null) }
     var naming by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
-    val fromLabel = speakerLabel(from, ui.speakers)
+    val fromLabel = from?.let { speakerLabel(it, ui.speakers) }.orEmpty()
     fun pick(t: SpeakerTarget) {
-        if (lineIndex == null) {
-            onAction(SpeakerAction.Assign(null, from, t))
+        // An unlabelled line has no other lines to move with it: no "Just this line / All lines" step.
+        if (lineIndex == null || from == null) {
+            onAction(SpeakerAction.Assign(lineIndex, from, t))
             onDismiss()
         } else {
             target = t

@@ -29,15 +29,33 @@ object SpeakerAssign {
         }
         // A zero-length span (a word with no duration) takes the turn it falls in.
         if (talk.isEmpty()) return turns.firstOrNull { start >= it.startMillis && start < it.endMillis }?.speaker
-        return talk.maxBy { it.value }.key
+        val top = talk.values.max()
+        val tied = talk.filterValues { it == top }.keys
+        if (tied.size == 1) return tied.first()
+        // A tie (a short "mm" inside someone's sentence) goes to the longer turn.
+        return turns.filter { it.speaker in tied && minOf(end, it.endMillis) > maxOf(start, it.startMillis) }
+            .maxBy { it.endMillis - it.startMillis }.speaker
     }
 
-    private fun split(line: TranscriptLine, turns: List<Turn>): List<TranscriptLine> {
-        val speakers = line.words.map { main(turns, it.startMillis, it.endMillis) }.toMutableList()
-        // Words nobody covers go with the word before them (or after, at the start).
-        for (i in speakers.indices) if (speakers[i] == null && i > 0) speakers[i] = speakers[i - 1]
-        for (i in speakers.indices.reversed()) if (speakers[i] == null && i < speakers.lastIndex) speakers[i] = speakers[i + 1]
+    /** A piece shorter than this many words and milliseconds is timing noise: it stays with its neighbour. */
+    private const val MIN_WORDS = 2
+    private const val MIN_MILLIS = 600L
 
+    /** Joins too-short runs of one speaker into the run before them (or after, at the start of the line). */
+    private fun smooth(line: TranscriptLine, speakers: MutableList<Int?>) {
+        while (true) {
+            val runs = runs(speakers)
+            if (runs.size < 2) return
+            val short = runs.indexOfFirst { r ->
+                r.count() < MIN_WORDS && line.words[r.last].endMillis - line.words[r.first].startMillis < MIN_MILLIS
+            }
+            if (short < 0) return
+            val into = if (short > 0) speakers[runs[short - 1].first] else speakers[runs[short + 1].first]
+            for (i in runs[short]) speakers[i] = into
+        }
+    }
+
+    private fun runs(speakers: List<Int?>): List<IntRange> {
         val groups = mutableListOf<IntRange>()
         var from = 0
         for (i in 1..speakers.size) {
@@ -46,6 +64,17 @@ object SpeakerAssign {
                 from = i
             }
         }
+        return groups
+    }
+
+    private fun split(line: TranscriptLine, turns: List<Turn>): List<TranscriptLine> {
+        val speakers = line.words.map { main(turns, it.startMillis, it.endMillis) }.toMutableList()
+        // Words nobody covers go with the word before them (or after, at the start).
+        for (i in speakers.indices) if (speakers[i] == null && i > 0) speakers[i] = speakers[i - 1]
+        for (i in speakers.indices.reversed()) if (speakers[i] == null && i < speakers.lastIndex) speakers[i] = speakers[i + 1]
+
+        smooth(line, speakers)
+        val groups = runs(speakers)
         if (groups.size == 1) return listOf(line.copy(speaker = speakers[0]))
 
         val pieces = mutableListOf<TranscriptLine>()

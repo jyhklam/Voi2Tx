@@ -206,4 +206,14 @@ class SpeakerRepositoryTest {
         repo.assign("m", lineIndex = null, from = 1, target = AssignTarget.Speaker(2))
         assertEquals(listOf(2, 2), lines("m").map { it.speaker })
     }
+
+    @Test
+    fun anUnlabelledLineCanBeGivenASpeaker() = runBlocking {
+        dao.upsertPerson(PersonEntity("ali", "Ali", false, 1, 1, null))
+        meeting("m", twoLines.mapIndexed { i, l -> if (i == 1) l.copy(speaker = null) else l }, listOf(speaker("m", 1, v1)))
+        repo.assign("m", lineIndex = 1, from = null, target = AssignTarget.Person("ali"))
+        val l = lines("m")
+        assertEquals(1, l[0].speaker)
+        assertEquals("ali", dao.speaker("m", l[1].speaker!!)!!.personId)
+    }
 }

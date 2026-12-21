@@ -219,7 +219,10 @@ class MeetingsViewModel(
 
     /** The Summary tab's state: the summary, its job and progress, to-dos in Tasks and the last slides file. */
     fun summaryUi(id: String): Flow<SummaryUi> =
-        combine(summaries.observe(id), summaries.observeJob(id), summaryProgress.current, transcription.observeTranscripts(id), slidesState) { row, job, run, versions, (mk, md) ->
+        combine(
+            summaries.observe(id), summaries.observeJob(id), summaryProgress.current,
+            combine(transcription.observeTranscripts(id), speakers.names.observe(id), ::Pair), slidesState,
+        ) { row, job, run, (versions, named), (mk, md) ->
             val summary = row?.summaryJson?.let { runCatching { SummaryCodec.decode(it) }.getOrNull() }
             val latest = versions.maxOfOrNull { it.version }
             val written = row?.transcriptVersion
@@ -229,7 +232,10 @@ class MeetingsViewModel(
                 run = run?.takeIf { it.captureId == id },
                 language = row?.language?.let { runCatching { SummaryLanguage.valueOf(it) }.getOrNull() } ?: SummaryLanguage.AS_SPOKEN,
                 edited = row?.edited == true,
-                transcriptChanged = summary != null && written != null && latest != null && written < latest,
+                transcriptChanged = summary != null && (
+                    (written != null && latest != null && written < latest) ||
+                        com.jyhklam.voi2tx.speakers.SpeakerNames.namesChanged(row.speakerNames, named)
+                    ),
                 inTasks = summary?.let { summaryTasks.inTasks(id, it) } ?: emptySet(),
                 slides = row?.slidesUri?.let(Uri::parse)?.let { uri -> row.slidesName?.takeIf { slides.isAvailable(uri, it) }?.let { SavedSlides(uri, it) } },
                 needsModel = !summaries.canWrite(),

@@ -112,7 +112,7 @@ class AppContainer(context: Context) {
             engines = com.jyhklam.voi2tx.speakers.SpeakerEngineFactory {
                 val segmentation = models.active(ModelTask.SPEAKER_SEGMENTATION)
                 val voices = models.active(ModelTask.SPEAKER_VOICE)
-                if (segmentation == null || voices == null || com.jyhklam.voi2tx.speakers.SherpaRuntime.problem() != null) null
+                if (!preferences.tellSpeakersApart.value || segmentation == null || voices == null || com.jyhklam.voi2tx.speakers.SherpaRuntime.problem() != null) null
                 else com.jyhklam.voi2tx.speakers.SherpaSpeakerEngine(models.file(segmentation), models.file(voices), WhisperEngine.threadCount())
             },
             scheduler = workScheduler, progress = speakerProgress,

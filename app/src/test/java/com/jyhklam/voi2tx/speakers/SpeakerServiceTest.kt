@@ -52,8 +52,10 @@ private class ScriptDecoder(private val script: Script) : AudioDecoder {
 /** "Hears" voices from the sample values; each voice has a fixed profile vector. */
 private class ScriptEngine(private val voices: Map<Int, FloatArray>) : SpeakerEngine {
     var windows = 0
+    val asked = mutableListOf<Int>()
     override fun diarize(pcm: FloatArray, numClusters: Int, onProgress: (Int) -> Unit): List<Turn> {
         windows++
+        asked += numClusters
         val turns = mutableListOf<Turn>()
         val local = LinkedHashMap<Int, Int>() // voice -> window-local cluster, in order of appearance
         var i = 0
@@ -93,7 +95,7 @@ class SpeakerServiceTest {
 
     private fun service(
         decoder: AudioDecoder,
-        engine: () -> SpeakerEngine = { ScriptEngine(voices) },
+        engine: () -> SpeakerEngine? = { ScriptEngine(voices) },
         processStartedAt: Long = 0,
     ) = SpeakerService(
         db, decoder, audioFile = { File("meeting.m4a") }, engines = SpeakerEngineFactory { engine() }, scheduler = scheduler,
@@ -144,7 +146,7 @@ class SpeakerServiceTest {
                 listOf(Triple(0L, 10_000L, 1)),
             ),
         )
-        val engine = ScriptEngine(voices)
+        val engine = ScriptEngine(voices + (3 to floatArrayOf(0f, 0f, 1f)))
         service(decoder, engine = { engine }).runPending { false }
         assertEquals(1, decoder.calls)
         assertEquals(3, engine.windows)
@@ -240,5 +242,55 @@ class SpeakerServiceTest {
         assertEquals(0, s.runPending { false })
         assertTrue(s.steppedAside)
         assertEquals(JobState.READY.name, job().state)
+    }
+
+    @Test
+    fun findAgainKeepsALineMovedToAnUnnamedSpeaker() = runBlocking {
+        meeting()
+        val audio = listOf(listOf(Triple(0L, 10_000L, 1)))
+        service(ScriptDecoder(audio)).runPending { false }
+        val dao = db.speakerDao()
+        // The person moved line 0 to a new, unnamed speaker (no voice of its own).
+        dao.upsertSpeaker(com.jyhklam.voi2tx.data.db.MeetingSpeakerEntity("m", 7, null, null, 0, "MANUAL", null))
+        val edited = latestLines().mapIndexed { i, l -> if (i == 0) l.copy(speaker = 7, manual = true) else l }
+        val latest = db.modelDao().latestTranscript("m")!!
+        db.modelDao().insertTranscript(latest.copy(id = "t3", version = latest.version + 1, segmentsJson = TranscriptLines.toJson(edited), origin = "EDIT"))
+        now = 5_000
+        service(ScriptDecoder(audio)).find("m")
+        service(ScriptDecoder(audio)).runPending { false }
+        val out = latestLines()
+        val moved = out[0].speaker
+        assertNotNull(moved)
+        assertTrue(moved != out[1].speaker)
+        assertNotNull(dao.speaker("m", moved!!))
+    }
+
+    @Test
+    fun missingSpeakerModelsDoNotHoldUpTheSummary() = runBlocking {
+        meeting()
+        assertEquals(0, service(ScriptDecoder(emptyList()), engine = { null }).runPending { false })
+        assertEquals(JobState.FAILED_PERMANENT.name, job().state)
+        assertEquals("NO_MODELS", job().errorCategory)
+    }
+
+    @Test
+    fun aRunKilledAgainAndAgainGivesUp() = runBlocking {
+        meeting()
+        now = 50_000
+        db.processingDao().updateJob(job().copy(state = JobState.RUNNING.name, attempt = SpeakerService.MAX_ATTEMPTS, leaseUntil = now + 1_000_000, updatedAt = 40_000))
+        service(ScriptDecoder(listOf(listOf(Triple(0L, 10_000L, 1)))), processStartedAt = 45_000).runPending { false }
+        assertEquals(JobState.FAILED_PERMANENT.name, job().state)
+        assertEquals("KILLED", job().errorCategory)
+    }
+
+    @Test
+    fun aboutPeopleIsNotForcedOnEachWindowOfALongMeeting() = runBlocking {
+        meeting()
+        val engine = ScriptEngine(voices + (3 to floatArrayOf(0f, 0f, 1f)))
+        val audio = listOf(listOf(Triple(0L, 5_000L, 1), Triple(5_000L, 10_000L, 2)), listOf(Triple(0L, 10_000L, 3)), listOf(Triple(0L, 10_000L, 1)))
+        service(ScriptDecoder(audio), engine = { engine }).find("m", aboutPeople = 2)
+        service(ScriptDecoder(audio), engine = { engine }).runPending { false }
+        assertEquals(listOf(-1, -1, -1), engine.asked)
+        assertEquals(2, db.speakerDao().speakers("m").size)
     }
 }

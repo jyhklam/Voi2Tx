@@ -93,4 +93,12 @@ class VoiceMatchTest {
         assertArrayEquals(floatArrayOf(4f, 0f), VoiceMatch.learn(null, 0, floatArrayOf(4f, 0f)), 0f)
         assertNull(VoiceMatch.unlearn(p, 1, p))
     }
+
+    @Test
+    fun aboutNPeopleJoinsTheClosestGroups() {
+        val groups = VoiceMatch.limit(listOf(listOf(wc(0, 0, a, 0)), listOf(wc(0, 1, b, 1_000)), listOf(wc(0, 2, a2, 2_000))), 2)
+        assertEquals(2, groups.size)
+        assertEquals(setOf(0, 2), groups.single { it.size == 2 }.map { it.cluster }.toSet())
+        assertEquals(3, VoiceMatch.limit(groups + listOf(listOf(wc(1, 0, b, 9_000))), -1).size)
+    }
 }
