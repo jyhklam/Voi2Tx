@@ -73,6 +73,8 @@ fun SettingsScreen(
     onOpenUpdates: () -> Unit,
     onOpenPrivacy: () -> Unit,
     onOpenDiagnostics: () -> Unit,
+    preferences: com.jyhklam.voi2tx.data.AppPreferences,
+    onOpenPeople: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -116,6 +118,9 @@ fun SettingsScreen(
                 OutlinedButton(onClick = onOpenAi, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.settings_ai_manage))
                 }
+            }
+            Section(stringResource(R.string.settings_speakers)) {
+                SpeakersSection(preferences = preferences, onOpenPeople = onOpenPeople)
             }
             Section(stringResource(R.string.settings_search)) {
                 Body(searchSummary)

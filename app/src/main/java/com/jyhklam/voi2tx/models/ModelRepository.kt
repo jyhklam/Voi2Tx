@@ -146,6 +146,15 @@ class ModelRepository(
         scheduler.download(modelId, version, wifiOnly)
     }
 
+    /** "Speaker voices": queues both speaker models (they work only together), skipping one already installed. */
+    suspend fun requestSpeakerVoices(wifiOnly: Boolean) {
+        for (task in listOf(ModelTask.SPEAKER_SEGMENTATION, ModelTask.SPEAKER_VOICE)) {
+            if (active(task) != null) continue
+            val entry = catalog.firstOrNull { it.task == task && it.recommended } ?: continue
+            requestDownload(entry.modelId, entry.packageVersion, wifiOnly)
+        }
+    }
+
     /** Stops a download and deletes what was downloaded so far. */
     suspend fun cancelDownload(modelId: String, version: String) {
         scheduler.cancelDownload(modelId, version)

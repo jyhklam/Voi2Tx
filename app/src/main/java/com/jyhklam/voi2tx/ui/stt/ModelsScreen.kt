@@ -74,6 +74,7 @@ fun ModelsScreen(
     val scope = rememberCoroutineScope()
     val all by remember { models.observeModels() }.collectAsStateWithLifecycle(emptyList())
     val items = all.filter { it.task == ModelTask.STT }
+    val speakerItems = all.filter { it.task == ModelTask.SPEAKER_SEGMENTATION || it.task == ModelTask.SPEAKER_VOICE }
     val wifiOnly by preferences.wifiOnly.collectAsStateWithLifecycle()
     val language by preferences.sttLanguage.collectAsStateWithLifecycle()
     var message by remember { mutableStateOf<String?>(null) }
@@ -160,6 +161,15 @@ fun ModelsScreen(
                         else act { models.activate(item.modelId, item.version) }
                     },
                     onRemove = { confirmRemove = item.modelId + "|" + item.version },
+                )
+            }
+
+            if (speakerItems.isNotEmpty()) {
+                SpeakerVoicesCard(
+                    items = speakerItems,
+                    busy = busy,
+                    onDownload = { act { models.requestSpeakerVoices(wifiOnly) } },
+                    onCancel = { act { speakerItems.forEach { models.cancelDownload(it.modelId, it.version) } } },
                 )
             }
 
@@ -266,6 +276,42 @@ internal fun ModelCard(
         }
     }
 }
+
+/** Both speaker models shown and downloaded as one: "Speaker voices" (v1.2). */
+@Composable
+private fun SpeakerVoicesCard(items: List<ModelItem>, busy: Boolean, onDownload: () -> Unit, onCancel: () -> Unit) {
+    val context = LocalContext.current
+    val total = items.sumOf { it.bytes }
+    val done = items.sumOf { if (it.status == ModelStatus.DOWNLOADING || it.status == ModelStatus.PAUSED) it.downloadedBytes else if (it.status in INSTALLED) it.bytes else 0L }
+    val installed = items.all { it.status in INSTALLED }
+    val downloading = items.any { it.status == ModelStatus.DOWNLOADING || it.status == ModelStatus.PAUSED || it.status == ModelStatus.VERIFYING }
+    Card {
+        Text(stringResource(R.string.speaker_voices), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        val licences = items.mapNotNull { it.catalog?.licenseId }.distinct().joinToString(", ")
+        Text(
+            listOf(Formatter.formatShortFileSize(context, total), stringResource(R.string.models_licence, licences)).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(stringResource(R.string.speakers_download_body), style = MaterialTheme.typography.bodySmall)
+        when {
+            installed -> Text(stringResource(R.string.models_status_ready), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            downloading -> {
+                Text(
+                    stringResource(R.string.models_status_downloading, Formatter.formatShortFileSize(context, done), Formatter.formatShortFileSize(context, total)),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                LinearProgressIndicator(progress = { if (total > 0) done.toFloat() / total else 0f }, modifier = Modifier.fillMaxWidth())
+                OutlinedButton(onClick = onCancel, enabled = !busy) { Text(stringResource(R.string.cancel)) }
+            }
+            else -> {
+                if (items.any { it.status == ModelStatus.FAILED }) Text(stringResource(R.string.models_status_failed), color = MaterialTheme.colorScheme.error)
+                Button(onClick = onDownload, enabled = !busy) { Text(stringResource(R.string.speakers_download)) }
+            }
+        }
+    }
+}
+
+private val INSTALLED = setOf(ModelStatus.READY, ModelStatus.ACTIVE)
 
 @Composable
 private fun statusText(item: ModelItem): String {

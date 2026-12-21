@@ -197,4 +197,19 @@ class ModelRepositoryTest {
         assertEquals(ModelStatus.FAILED, item("base").status)
         assertEquals(ModelRepository.ERROR_MISSING, item("base").error)
     }
+
+    @Test
+    fun speakerVoicesDownloadBothFiles() = runBlocking {
+        val seg = fakeModelBytes(1024 * 1024, seed = 3)
+        val voice = fakeModelBytes(1024 * 1024, seed = 4)
+        val speakers = listOf(
+            testCatalogModel("seg", seg).copy(task = ModelTask.SPEAKER_SEGMENTATION, recommended = true),
+            testCatalogModel("voice", voice).copy(task = ModelTask.SPEAKER_VOICE, recommended = true),
+        )
+        repo = ModelRepository(db, storage, engine, ModelDownloader(http), scheduler, clock = { 1_000L }, freeBytes = { free }, catalog = catalog + speakers, speakerProblem = { null })
+        repo.requestSpeakerVoices(wifiOnly = true)
+        assertEquals(listOf("seg", "voice"), scheduler.downloads)
+        val group = repo.observeModels().first().filter { it.task == ModelTask.SPEAKER_SEGMENTATION || it.task == ModelTask.SPEAKER_VOICE }
+        assertEquals(setOf(ModelStatus.DOWNLOADING), group.map { it.status }.toSet())
+    }
 }

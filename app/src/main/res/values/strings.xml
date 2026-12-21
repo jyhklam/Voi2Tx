@@ -853,4 +853,19 @@
     <string name="delete_photo_mark_title">Delete this photo?</string>
     <string name="delete_photo_mark_body">The photo is removed from the phone.</string>
     <string name="stt_cannot_decode">This audio format can\'t be read on this phone</string>
+    <string name="settings_speakers">Speakers</string>
+    <string name="settings_tell_speakers_apart">Tell speakers apart</string>
+    <string name="settings_tell_speakers_apart_hint">Meetings show who said what, worked out on the phone.</string>
+    <string name="people_intro">People the phone has heard in meetings. Tap someone to rename, merge or delete.</string>
+    <string name="people_none">No one yet. Name a speaker in a meeting to add them.</string>
+    <plurals name="people_meetings">
+        <item quantity="one">%1$d meeting</item>
+        <item quantity="other">%1$d meetings</item>
+    </plurals>
+    <string name="people_forget_all">Forget all voices</string>
+    <string name="people_forget">Forget</string>
+    <string name="people_forget_all_body">Removes every voice profile and every stored meeting voice from this phone. Names on past meetings stay; new meetings start unrecognised until you name people again.</string>
+    <string name="people_delete_title">Delete %1$s?</string>
+    <string name="people_delete_body">Removes %1$s and their voice profile from this phone. Their past lines show Speaker numbers again.</string>
+    <string name="people_privacy">Voices stay on this phone. They are never exported or shared.</string>
 </resources>

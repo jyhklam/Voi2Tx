@@ -514,9 +514,25 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
                             onOpenUpdates = { open("updates") },
                             onOpenPrivacy = { open("privacy") },
                             onOpenDiagnostics = { open("diagnostics") },
+                            preferences = container.preferences,
+                            onOpenPeople = { open("people") },
                             onBack = ::back,
                             modifier = m,
                         )
+                        route == "people" -> {
+                            val names = container.speakerNames
+                            val people by remember { names.people() }.collectAsStateWithLifecycle(emptyList())
+                            val scope = rememberCoroutineScope()
+                            com.jyhklam.voi2tx.ui.settings.PeopleScreen(
+                                people = people,
+                                onRename = { id, name -> scope.launch { names.rename(id, name) } },
+                                onMerge = { from, into -> scope.launch { names.mergePeople(from, into) } },
+                                onDelete = { id -> scope.launch { names.deletePerson(id) } },
+                                onForgetAll = { scope.launch { names.forgetAllVoices() } },
+                                onBack = ::back,
+                                modifier = m,
+                            )
+                        }
                         route == "storage" -> com.jyhklam.voi2tx.ui.maintenance.StorageScreen(
                             inspector = container.storageInspector,
                             retention = container.retention,

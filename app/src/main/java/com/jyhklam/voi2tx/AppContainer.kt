@@ -302,11 +302,7 @@ class AppContainer(context: Context) {
 
     /** Downloads both speaker models (they work only together). */
     suspend fun downloadSpeakerModels() {
-        for (task in listOf(ModelTask.SPEAKER_SEGMENTATION, ModelTask.SPEAKER_VOICE)) {
-            if (models.active(task) != null) continue
-            val entry = com.jyhklam.voi2tx.models.ModelCatalog.all.first { it.task == task && it.recommended }
-            runCatching { models.requestDownload(entry.modelId, entry.packageVersion, preferences.wifiOnly.value) }
-        }
+        runCatching { models.requestSpeakerVoices(preferences.wifiOnly.value) }
     }
 
     /** Sends a summary's to-dos to Tasks when the person taps. */
