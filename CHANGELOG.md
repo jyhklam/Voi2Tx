@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.2.0
+
+Who said what in meetings, worked out on the phone.
+
+### Added
+- **Speakers on meeting transcripts.** After a meeting is transcribed, the phone tells the voices apart and puts a name over each change of speaker: "Speaker 1", "Speaker 2"… until you name them. A short "OK, agreed" between two longer turns gets its own speaker. Download "Speaker voices" (about 35 MB) once, from the meeting's Transcript tab or Settings › Models. Nothing leaves the phone.
+- **Naming speakers.** Tap a name: choose someone from this meeting or People, "New person…" or "This is me", for "Just this line" or all of that speaker's lines. Merge two speakers into one, or see who talked how much (for example "Mr Tan 42% · Me 30%").
+- **Voice memory.** Once you name someone, the phone remembers their voice (as numbers, never audio) and names them in later meetings by itself; the speaker list marks those "recognised" so you can check.
+- **People.** Settings › People lists everyone with how many meetings they are in: rename, merge, delete a person (their past lines show "Speaker N" again), or "Forget all voices". Settings › Speakers turns "Tell speakers apart" on or off.
+- **Names in summaries, Tasks and slides.** The summary and slides use real names for to-do owners; "Add to Tasks" marks someone else's to-do "For Amy"; the slides' details list the speakers; search finds a meeting by a speaker's name.
+- **Split here.** When correcting a line, split it at the cursor, then give the second half another speaker.
+- **Find speakers for older meetings.** Meetings recorded before this update can be given speakers with "Find speakers"; "Find speakers again" (optionally "about N people") redoes it while keeping your corrections and the names you set.
+- A tip on the Meetings and new-meeting screens: online calls recorded in Teams, Zoom or Meet and imported give clearer speakers.
+
+### Changed
+- **Decisions show who agreed.** Summary decisions and slides say "agreed by Mr Tan, Amy" when the meeting has speakers.
+- Backups include people, voice memory and the "Tell speakers apart" setting; text exports never include voice data.
+
 ## 1.1.1
 
 Meeting summaries and slides, written on the phone.

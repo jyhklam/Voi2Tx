@@ -21,6 +21,7 @@ import com.jyhklam.voi2tx.domain.EntryType
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -211,6 +212,45 @@ class BackupRestoreTest {
             { com.jyhklam.voi2tx.slides.SlideLabels.ENGLISH },
         )
         assertFalse(exporter.isAvailable(android.net.Uri.parse(row.slidesUri), row.slidesName!!))
+    }
+
+    @Test
+    fun peopleAndVoicesComeBackFromABackup() = runBlocking {
+        fill(a)
+        a.db.captureDao().insertCapture(CaptureEntity("meet", "VOICE", "READY", 1, "UTC", "en", null, null, null, 3_600_000, false, 1, 1, null))
+        a.db.meetingDao().insert(MeetingEntity("meet", "MEETING", "Board", 1, 1, 0))
+        val speakers = a.db.speakerDao()
+        speakers.upsertPerson(com.jyhklam.voi2tx.data.db.PersonEntity("tan", "Mr Tan", false, 1, 1, null))
+        val voice = com.jyhklam.voi2tx.speakers.Vectors.pack(floatArrayOf(0.6f, 0.8f, 0f))
+        speakers.upsertProfile(com.jyhklam.voi2tx.data.db.VoiceProfileEntity("tan", "campplus@1", voice, 2, 1))
+        speakers.insertSpeakers(listOf(com.jyhklam.voi2tx.data.db.MeetingSpeakerEntity("meet", 1, "tan", voice, 60_000, "MANUAL", null)))
+
+        val zip = backup(a, BackupOptions(photos = false, audio = false))
+        restoreService(b).prepare { ByteArrayInputStream(zip) }
+        swap(b)
+
+        val restored = b.db.speakerDao()
+        assertEquals("Mr Tan", restored.person("tan")?.name)
+        val profile = restored.profilesOf("tan").single()
+        assertTrue(profile.vector.contentEquals(voice))
+        assertEquals("tan", restored.speaker("meet", 1)?.personId)
+    }
+
+    @Test
+    fun aBackupFromBeforeSpeakersStillRestores() = runBlocking {
+        val old = File(Files.createTempDirectory("old9").toFile(), "voi2tx.db")
+        createFromSchema(old, version = 9) { db ->
+            db.execSQL(
+                "INSERT INTO capture (id, kind, state, capturedAt, zone, locale, selectedTopicId, selectedEntryId, sourceText, durationMillis, " +
+                    "interrupted, createdAt, revision, deletedAt) VALUES ('c9', 'TEXT', 'SAVED', 1, 'UTC', 'en', NULL, NULL, 'before speakers', NULL, 0, 1, 1, NULL)",
+            )
+        }
+        val zip = archive(files = listOf(BackupFormat.DATABASE to old.readBytes()), manifest = { it.put("schemaVersion", 9) })
+        restoreService(b).prepare { ByteArrayInputStream(zip) }
+        swap(b)
+        assertEquals(Voi2TxDatabase.VERSION, b.db.openHelper.readableDatabase.version)
+        assertEquals("before speakers", b.db.captureDao().capture("c9")?.sourceText)
+        assertTrue(b.db.speakerDao().peopleRows().first().isEmpty())
     }
 
     @Test

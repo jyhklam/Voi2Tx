@@ -200,7 +200,7 @@ class AppPreferences(context: Context) {
         const val KEY_SPEAKER_OFFER = "meetings.speakerOfferDismissed"
         const val KEY_LOCK_AFTER = "security.lockAfterSeconds"
         private val BACKED_UP = setOf(
-            KEY_STT_LANGUAGE, KEY_WIFI_ONLY, KEY_AI_MODE, KEY_PROVIDER_KIND, KEY_PROVIDER_URL, KEY_PROVIDER_MODEL, KEY_PROVIDER_SELF, KEY_RETENTION_DAYS,
+            KEY_STT_LANGUAGE, KEY_WIFI_ONLY, KEY_AI_MODE, KEY_PROVIDER_KIND, KEY_PROVIDER_URL, KEY_PROVIDER_MODEL, KEY_PROVIDER_SELF, KEY_RETENTION_DAYS, KEY_SPEAKERS,
         )
     }
 }
