@@ -205,6 +205,7 @@ private fun App(vm: HomeViewModel, container: AppContainer, launchAction: String
             container.meetings, container.transcription, container.captureDeletion, container.transcriptionProgress,
             container.meetingPlayer, container.meetingMarks, container.workScheduler, container.captures::photoFile,
             container.summaries, container.summaryProgress, container.summaryTasks, container.slidesExporter,
+            container.speakerFeature,
         ),
     )
     val meetingList by meetingsVm.all.collectAsStateWithLifecycle()

@@ -182,4 +182,19 @@ class SlidesBuilderTest {
         assertTrue(text.toString(), text.any { it.contains("48 min") })
         assertTrue(text.toString(), text.any { it.contains("Meeting") })
     }
+
+    @Test
+    fun decisionSlidesNameWhoAgreed() {
+        val s = meetingSummary.copy(sections = meetingSummary.sections + (SectionKind.DECISIONS to listOf(SummaryItem("Launch in March", agreedBy = listOf("Mr Tan", "Amy")))))
+        val decisions = build(s).slides.filterIsInstance<BulletSlide>().single { it.title == "Decisions" }
+        assertEquals("Launch in March — agreed by Mr Tan, Amy", decisions.bullets.single().text)
+    }
+
+    @Test
+    fun detailsSlideListsSpeakers() {
+        val deck = SlidesBuilder.build(meeting(), meetingSummary, emptyList(), { photo }, "Qwen3 1.7B", LocalDate.of(2026, 12, 21), labels, zone, speakers = listOf("Mr Tan" to 60, "Speaker 2" to 40))
+        val details = deck.slides.filterIsInstance<BulletSlide>().last()
+        assertTrue(details.bullets.any { it.text == "Speakers: Mr Tan 60%, Speaker 2 40%" })
+        assertTrue(build(meetingSummary).slides.filterIsInstance<BulletSlide>().last().bullets.none { it.text.startsWith("Speakers") })
+    }
 }

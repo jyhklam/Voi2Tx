@@ -286,6 +286,9 @@ private fun Item(kind: SectionKind, item: SummaryItem, index: Int, inTasks: Bool
         Column(Modifier.weight(1f)) {
             Text(item.text, style = MaterialTheme.typography.bodyLarge, fontWeight = if (kind == SectionKind.DEFINITIONS) FontWeight.Bold else null)
             item.detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (item.agreedBy.isNotEmpty()) {
+                Text(stringResource(R.string.summary_agreed_by, item.agreedBy.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (kind == SectionKind.TODOS) {
                 val who = listOfNotNull(
                     item.owner?.let { stringResource(R.string.summary_owner, it) },
@@ -305,7 +308,8 @@ private fun Item(kind: SectionKind, item: SummaryItem, index: Int, inTasks: Bool
     }
 }
 
-private class Draft(val source: SummaryItem?, text: String, detail: String, owner: String, due: String) {
+private class Draft(val source: SummaryItem?, text: String, detail: String, owner: String, due: String, agreedBy: String = "") {
+    var agreedBy by mutableStateOf(agreedBy)
     var text by mutableStateOf(text)
     var detail by mutableStateOf(detail)
     var owner by mutableStateOf(owner)
@@ -316,7 +320,7 @@ private class Draft(val source: SummaryItem?, text: String, detail: String, owne
 @Composable
 private fun SectionEditDialog(kind: SectionKind, items: List<SummaryItem>, onSave: (List<SummaryItem>) -> Unit, onDismiss: () -> Unit) {
     val drafts = remember(kind) {
-        mutableStateListOf<Draft>().apply { items.forEach { add(Draft(it, it.text, it.detail.orEmpty(), it.owner.orEmpty(), it.due.orEmpty())) } }
+        mutableStateListOf<Draft>().apply { items.forEach { add(Draft(it, it.text, it.detail.orEmpty(), it.owner.orEmpty(), it.due.orEmpty(), it.agreedBy.joinToString(", "))) } }
     }
     val (textLabel, detailLabel) = when (kind) {
         SectionKind.DEFINITIONS -> R.string.summary_term to R.string.summary_meaning
@@ -336,6 +340,9 @@ private fun SectionEditDialog(kind: SectionKind, items: List<SummaryItem>, onSav
                         OutlinedTextField(d.owner, { d.owner = it }, label = { Text(stringResource(R.string.slides_owner)) }, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(d.due, { d.due = it }, label = { Text(stringResource(R.string.slides_due)) }, modifier = Modifier.fillMaxWidth())
                     }
+                    if (kind == SectionKind.DECISIONS) {
+                        OutlinedTextField(d.agreedBy, { d.agreedBy = it }, label = { Text(stringResource(R.string.summary_agreed_by_field)) }, modifier = Modifier.fillMaxWidth())
+                    }
                     TextButton(onClick = { drafts.removeAt(i) }) { Text(stringResource(R.string.remove)) }
                     HorizontalDivider()
                 }
@@ -351,6 +358,7 @@ private fun SectionEditDialog(kind: SectionKind, items: List<SummaryItem>, onSav
                             detail = d.detail.trim().ifEmpty { null },
                             owner = d.owner.trim().ifEmpty { null },
                             due = d.due.trim().ifEmpty { null },
+                            agreedBy = d.agreedBy.split(',', '，').map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
                         )
                     },
                 )

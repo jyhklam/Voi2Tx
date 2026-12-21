@@ -94,6 +94,12 @@ fun MeetingsScreen(
                         Text(stringResource(R.string.import_audio))
                     }
                 }
+                Text(
+                    stringResource(R.string.online_call_tip),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
             }
             if (importing != null) {
                 item {

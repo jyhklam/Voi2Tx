@@ -113,6 +113,7 @@ Java_com_jyhklam_voi2tx_stt_WhisperNative_transcribe(
     p.print_timestamps = false;
     p.print_special = false;
     p.suppress_blank = true;
+    p.token_timestamps = true;  // word times, used to split lines where the speaker changes
     if (!initialPrompt.empty()) p.initial_prompt = initialPrompt.c_str();
     p.progress_callback = [](whisper_context *, whisper_state *, int progress, void *user) {
         static_cast<Handle *>(user)->progress.store(progress);
@@ -156,6 +157,38 @@ Java_com_jyhklam_voi2tx_stt_WhisperNative_segmentEnd(JNIEnv *, jobject, jlong ha
 JNIEXPORT jfloat JNICALL
 Java_com_jyhklam_voi2tx_stt_WhisperNative_segmentNoSpeech(JNIEnv *, jobject, jlong handle, jint i) {
     return whisper_full_get_segment_no_speech_prob(from(handle)->ctx, i);
+}
+
+// Text tokens of a segment (special tokens such as timestamps are skipped by the caller via tokenIsText).
+JNIEXPORT jint JNICALL
+Java_com_jyhklam_voi2tx_stt_WhisperNative_tokenCount(JNIEnv *, jobject, jlong handle, jint i) {
+    return whisper_full_n_tokens(from(handle)->ctx, i);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_jyhklam_voi2tx_stt_WhisperNative_tokenIsText(JNIEnv *, jobject, jlong handle, jint i, jint j) {
+    whisper_context *ctx = from(handle)->ctx;
+    return whisper_full_get_token_id(ctx, i, j) < whisper_token_eot(ctx) ? JNI_TRUE : JNI_FALSE;
+}
+
+// Raw bytes: one CJK character can be split over two tokens, so no string conversion here.
+JNIEXPORT jbyteArray JNICALL
+Java_com_jyhklam_voi2tx_stt_WhisperNative_tokenBytes(JNIEnv *env, jobject, jlong handle, jint i, jint j) {
+    const char *text = whisper_full_get_token_text(from(handle)->ctx, i, j);
+    const jsize n = text ? static_cast<jsize>(strlen(text)) : 0;
+    jbyteArray out = env->NewByteArray(n);
+    if (n > 0) env->SetByteArrayRegion(out, 0, n, reinterpret_cast<const jbyte *>(text));
+    return out;
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_jyhklam_voi2tx_stt_WhisperNative_tokenStart(JNIEnv *, jobject, jlong handle, jint i, jint j) {
+    return whisper_full_get_token_data(from(handle)->ctx, i, j).t0 * 10;
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_jyhklam_voi2tx_stt_WhisperNative_tokenEnd(JNIEnv *, jobject, jlong handle, jint i, jint j) {
+    return whisper_full_get_token_data(from(handle)->ctx, i, j).t1 * 10;
 }
 
 JNIEXPORT jstring JNICALL

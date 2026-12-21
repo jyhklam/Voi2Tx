@@ -79,6 +79,8 @@ class TaskRepository(
         captureId: String? = null,
         extractionKey: String? = null,
         origin: com.jyhklam.voi2tx.domain.AssociationOrigin = com.jyhklam.voi2tx.domain.AssociationOrigin.MANUAL,
+        /** Someone else's to-do from a meeting: shown "For <name>" (v1.2). */
+        forName: String? = null,
     ): String = db.withTransaction {
         if (extractionKey != null) kdao.entryByExtractionKey(extractionKey)?.let { return@withTransaction it.id }
         require(title.isNotBlank() || notes.isNotBlank()) { "A task needs a title" }
@@ -99,6 +101,7 @@ class TaskRepository(
                 entryId = id, status = TaskStatus.OPEN.name, priority = priority,
                 dueLocalDate = due?.date?.toString(), dueLocalTime = due?.time?.toString(), zone = z, dueAt = due?.let { dueMillis(it, z) },
                 completedAt = null, parentTaskId = parentTaskId, recurrenceId = recurrenceId, revision = 1, updatedAt = now,
+                forName = forName?.trim()?.takeIf { it.isNotEmpty() },
             ),
         )
         reminders.forEach { insertReminder(id, "", it, z, recurrence) }
@@ -471,7 +474,7 @@ class TaskRepository(
         due = dueLocalDate?.let { Due(LocalDate.parse(it), dueLocalTime?.let(LocalTime::parse)) }, zone = zone, dueAt = dueAt,
         completedAt = completedAt, parentTaskId = parentTaskId, recurrence = recurrenceRule?.let { RecurrenceRule.parse(it) },
         topicTitles = topicTitles?.split('|').orEmpty(), topicIds = topicIds?.split('|').orEmpty(),
-        subtaskCount = subtaskCount, subtasksDone = subtasksDone, nextReminderAt = nextReminderAt,
+        subtaskCount = subtaskCount, subtasksDone = subtasksDone, nextReminderAt = nextReminderAt, forName = forName,
     )
 
     companion object {

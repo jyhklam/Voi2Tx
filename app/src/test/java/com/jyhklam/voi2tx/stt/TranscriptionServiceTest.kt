@@ -617,4 +617,62 @@ class TranscriptionServiceTest {
         assertEquals("AUDIO_MISSING", job(id, JobKind.TRANSCRIBE).errorCategory)
         assertNull(db.modelDao().latestTranscript(id))
     }
+
+    @Test
+    fun wordTimingsAreKeptWithTheLines() = runBlocking {
+        installModel()
+        engine.words = listOf(SttWord(0, 300, "hello"), SttWord(400, 900, "world"))
+        val id = recordMeeting()
+        stt.runPending({ false })
+        val line = stt.observeLines(id).first().single()
+        assertEquals("hello world", line.text)
+        assertEquals(listOf(LineWord(0, 300, 5), LineWord(400, 900, 11)), line.words)
+    }
+
+    @Test
+    fun editingALineDropsItsWordTimings() = runBlocking {
+        val id = meetingWithWords()
+        stt.editLine(id, 0, "hello there")
+        assertEquals(emptyList<LineWord>(), stt.observeLines(id).first()[0].words)
+    }
+
+    @Test
+    fun editingKeepsSpeakerAndManual() = runBlocking {
+        val id = meetingWithWords()
+        stt.editLine(id, 0, "hello there")
+        val line = stt.observeLines(id).first()[0]
+        assertEquals(2, line.speaker)
+        assertEquals(true, line.manual)
+        assertEquals(listOf(LineWord(1_000, 1_500, 5)), stt.observeLines(id).first()[1].words)
+    }
+
+    private suspend fun meetingWithWords(): String {
+        val id = recordMeeting()
+        val lines = listOf(
+            TranscriptLine(0, 0, 900, "hello world", speaker = 2, manual = true, words = listOf(LineWord(0, 300, 5), LineWord(400, 900, 11))),
+            TranscriptLine(1, 1_000, 1_500, "again", speaker = 1, words = listOf(LineWord(1_000, 1_500, 5))),
+        )
+        db.modelDao().insertTranscript(com.jyhklam.voi2tx.data.db.TranscriptEntity("tw", id, 1, "hello world again", "en", TranscriptLines.toJson(lines), "ORIGINAL", null, null, null, now))
+        return id
+    }
+
+    @Test
+    fun aMeetingQueuesSpeakersThenSummary() = runBlocking {
+        installModel()
+        val service = TranscriptionService(db, storage, models, engine, decoder, knowledge, scheduler, language = { language }, clock = { now }, speakersReady = { true })
+        val id = recordMeeting()
+        service.runPending({ false })
+        val kinds = db.captureDao().jobsFor(id).map { it.kind }
+        assertTrue(JobKind.SPEAKERS.name in kinds)
+        assertTrue(JobKind.SUMMARIZE.name in kinds)
+        assertEquals("speakers:$id:r1", job(id, JobKind.SPEAKERS).idempotencyKey)
+    }
+
+    @Test
+    fun noSpeakersJobWhenTheSettingIsOffOrModelsMissing() = runBlocking {
+        installModel()
+        val id = recordMeeting()
+        stt.runPending({ false }) // speakersReady defaults to false
+        assertTrue(db.captureDao().jobsFor(id).none { it.kind == JobKind.SPEAKERS.name })
+    }
 }

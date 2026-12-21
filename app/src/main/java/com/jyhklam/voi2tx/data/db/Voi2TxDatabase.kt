@@ -17,6 +17,8 @@ import androidx.room.RoomDatabase
  * 6 - adds AI proposals (v0.6.0)
  * 7 - adds the search index (documents, full-text, vectors) and assistant history (v0.7.0)
  * 8 - adds meetings and their bookmarks and photo moments (v1.1.0)
+ * 9 - adds meeting summaries (v1.1.1)
+ * 10 - adds people, voice profiles and meeting speakers; task.forName (v1.2.0)
  */
 @Database(
     entities = [
@@ -27,10 +29,11 @@ import androidx.room.RoomDatabase
         ModelInventoryEntity::class, TranscriptEntity::class, AiProposalEntity::class,
         SearchDocEntity::class, SearchFtsEntity::class, SearchChunkEntity::class, AssistantMessageEntity::class,
         MeetingEntity::class, MeetingMarkEntity::class, MeetingSummaryEntity::class,
+        PersonEntity::class, VoiceProfileEntity::class, MeetingSpeakerEntity::class,
     ],
     version = Voi2TxDatabase.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10)],
 )
 abstract class Voi2TxDatabase : RoomDatabase() {
     abstract fun captureDao(): CaptureDao
@@ -43,10 +46,11 @@ abstract class Voi2TxDatabase : RoomDatabase() {
     abstract fun maintenanceDao(): MaintenanceDao
     abstract fun meetingDao(): MeetingDao
     abstract fun summaryDao(): SummaryDao
+    abstract fun speakerDao(): SpeakerDao
 
     companion object {
         const val FILE_NAME = "voi2tx.db"
-        const val VERSION = 9
+        const val VERSION = 10
 
         fun open(context: Context): Voi2TxDatabase =
             Room.databaseBuilder(context, Voi2TxDatabase::class.java, FILE_NAME)

@@ -212,6 +212,25 @@ class StorageExportUpdateTest {
         }
     }
 
+    @Test
+    fun exportHasPeopleButNoVoiceData() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, Voi2TxDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            db.captureDao().insertCapture(com.jyhklam.voi2tx.data.db.CaptureEntity("meet", "VOICE", "READY", 1, "UTC", "en", null, null, null, 60_000, false, 1, 1, null))
+            db.meetingDao().insert(com.jyhklam.voi2tx.data.db.MeetingEntity("meet", "MEETING", "Board", 1, 1, 0))
+            val dao = db.speakerDao()
+            dao.upsertPerson(com.jyhklam.voi2tx.data.db.PersonEntity("p1", "Mr Tan", false, 1, 1, null))
+            dao.upsertProfile(com.jyhklam.voi2tx.data.db.VoiceProfileEntity("p1", "voice", ByteArray(8), 1, 1))
+            dao.replaceSpeakers("meet", listOf(com.jyhklam.voi2tx.data.db.MeetingSpeakerEntity("meet", 1, "p1", ByteArray(8), 1_000, "MANUAL", null)))
+            val json = JSONObject(export(Exporter(db, "1.2.0", zone = { ZoneOffset.UTC }, clock = { 2_000 }), ExportFormat.JSON))
+            assertEquals("Mr Tan", json.getJSONArray("person").getJSONObject(0).getString("name"))
+            assertTrue(!json.has("voice_profile"))
+            assertTrue(!json.has("meeting_speaker"))
+        } finally {
+            db.close()
+        }
+    }
+
     private fun export(exporter: Exporter, format: ExportFormat): String =
         ByteArrayOutputStream().also { exporter.write(format, it) }.toString(Charsets.UTF_8.name())
 }

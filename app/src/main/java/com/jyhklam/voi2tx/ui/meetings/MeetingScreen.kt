@@ -106,12 +106,17 @@ fun MeetingScreen(
     waitingPercent: Int? = null,
     summary: SummaryUi = SummaryUi(),
     onSummary: (SummaryAction) -> Unit = {},
+    speakers: SpeakersUi = SpeakersUi(),
+    onSpeakers: (SpeakerAction) -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
     var renaming by rememberSaveable { mutableStateOf(false) }
     var editingMark by remember { mutableStateOf<MeetingMark?>(null) }
     var editingLine by remember { mutableStateOf<TranscriptLine?>(null) }
     var confirmDeleteMark by remember { mutableStateOf<MeetingMark?>(null) }
+    // A name tapped: (speaker, line or null for all their lines).
+    var naming by remember { mutableStateOf<Pair<Int, Int?>?>(null) }
+    var speakerList by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -144,7 +149,10 @@ fun MeetingScreen(
         }
         when (tab) {
             MeetingTab.AUDIO -> AudioTab(meeting, marks, playState, speed, onPlayPause, onSeek, onSkip, onSpeed, onLineTap, { editingMark = it }, photoFile)
-            MeetingTab.TRANSCRIPT -> TranscriptTab(lines, marks, edited, playState, onLineTap, { editingLine = it }, onRestoreOriginal, onCopy, onShare)
+            MeetingTab.TRANSCRIPT -> TranscriptTab(
+                lines, marks, edited, playState, onLineTap, { editingLine = it }, onRestoreOriginal, onCopy, onShare,
+                speakers, onSpeakers, onName = { line -> line.speaker?.let { naming = it to line.index } }, onSpeakerList = { speakerList = true },
+            )
             MeetingTab.SUMMARY -> SummaryTab(meeting, summary, onSummary)
         }
     }
@@ -180,14 +188,64 @@ fun MeetingScreen(
         )
     }
     editingLine?.let { line ->
-        TextEditDialog(
+        LineEditDialog(
             heading = stringResource(R.string.edit_line) + " · " + formatStamp(line.startMillis),
-            label = stringResource(R.string.edit_line_hint),
             initial = line.text,
             onSave = { editingLine = null; onEditLine(line.index, it) },
-            onDelete = null,
+            onSplit = { at -> editingLine = null; onSpeakers(SpeakerAction.Split(line.index, at)) },
             onDismiss = { editingLine = null },
         )
+    }
+    naming?.let { (from, lineIndex) ->
+        SpeakerSheet(from, lineIndex, speakers, onSpeakers, onDismiss = { naming = null })
+    }
+    if (speakerList) {
+        SpeakerListDialog(speakers, onSpeakers, onName = { n -> speakerList = false; naming = n to null }, onDismiss = { speakerList = false })
+    }
+}
+
+/** The line edit dialog; "Split here" splits the line at the cursor (while the text is unchanged). */
+@Composable
+internal fun LineEditDialog(heading: String, initial: String, onSave: (String) -> Unit, onSplit: (Int) -> Unit, onDismiss: () -> Unit) {
+    var value by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(initial)) }
+    val cursor = value.selection.start
+    val canSplit = value.text == initial && value.selection.collapsed &&
+        initial.substring(0, cursor).isNotBlank() && initial.substring(cursor).isNotBlank()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(heading) },
+        text = { OutlinedTextField(value = value, onValueChange = { value = it }, label = { Text(stringResource(R.string.edit_line_hint)) }, modifier = Modifier.fillMaxWidth()) },
+        confirmButton = { TextButton(onClick = { onSave(value.text) }) { Text(stringResource(R.string.save)) } },
+        dismissButton = {
+            Row {
+                if (canSplit) TextButton(onClick = { onSplit(cursor) }) { Text(stringResource(R.string.split_here)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            }
+        },
+    )
+}
+
+/** Running, failed, "Find speakers" and the one-time download offer, above the transcript. */
+@Composable
+private fun SpeakerStatus(ui: SpeakersUi, hasSpeakers: Boolean, onAction: (SpeakerAction) -> Unit) {
+    when {
+        ui.job == com.jyhklam.voi2tx.domain.JobState.RUNNING ->
+            Text(stringResource(R.string.speakers_running, ui.percent ?: 0), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp))
+        ui.job == com.jyhklam.voi2tx.domain.JobState.WAITING || ui.job == com.jyhklam.voi2tx.domain.JobState.READY || ui.job == com.jyhklam.voi2tx.domain.JobState.FAILED_RETRYABLE ->
+            Text(stringResource(R.string.speakers_waiting), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
+        ui.job == com.jyhklam.voi2tx.domain.JobState.FAILED_PERMANENT -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.speakers_failed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+            if (ui.available) TextButton(onClick = { onAction(SpeakerAction.Find(null)) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.speakers_try_again)) }
+        }
+        !hasSpeakers && ui.available ->
+            TextButton(onClick = { onAction(SpeakerAction.Find(null)) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.speakers_find)) }
+        !hasSpeakers && ui.offerDownload -> Column(Modifier.padding(vertical = 4.dp)) {
+            Text(stringResource(R.string.speakers_download_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row {
+                TextButton(onClick = { onAction(SpeakerAction.Download) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.speakers_download)) }
+                TextButton(onClick = { onAction(SpeakerAction.DismissDownload) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.not_now)) }
+            }
+        }
     }
 }
 
@@ -375,6 +433,10 @@ private fun TranscriptTab(
     onRestoreOriginal: () -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
+    speakers: SpeakersUi,
+    onSpeakers: (SpeakerAction) -> Unit,
+    onName: (TranscriptLine) -> Unit,
+    onSpeakerList: () -> Unit,
 ) {
     if (lines.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -385,6 +447,9 @@ private fun TranscriptTab(
     val position = playState?.positionMillis
     // Rebuilt only when the transcript or marks change, not on every position tick while playing.
     val items = remember(lines, marks) { byTime(lines, marks) }
+    // A name heads a line only when the speaker changes.
+    val headed = remember(lines) { lines.filterIndexed { i, l -> l.speaker != null && (i == 0 || lines[i - 1].speaker != l.speaker) }.map { it.index }.toSet() }
+    val hasSpeakers = lines.any { it.speaker != null }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         item {
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -392,11 +457,37 @@ private fun TranscriptTab(
                 TextButton(onClick = onShare, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.share)) }
                 if (edited) TextButton(onClick = onRestoreOriginal, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.restore_original)) }
             }
+            SpeakerStatus(speakers, hasSpeakers, onSpeakers)
+            if (hasSpeakers && speakers.speakers.isNotEmpty()) {
+                androidx.compose.foundation.layout.FlowRow(
+                    Modifier.fillMaxWidth().clickable(onClick = onSpeakerList).padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    speakers.speakers.sortedByDescending { it.talkMillis }.forEach { s ->
+                        Text(
+                            stringResource(R.string.speaker_share, speakerLabel(s.number, speakers.speakers), shareOf(s, speakers.speakers)),
+                            color = speakerColor(s.number),
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.heightIn(min = 32.dp),
+                        )
+                    }
+                }
+            }
         }
         items(items, key = { if (it is TimedItem.Line) "l" + it.line.index else "m" + (it as TimedItem.Mark).mark.id }) { item ->
             when (item) {
                 is TimedItem.Line -> {
                     val line = item.line
+                    val speaker = line.speaker
+                    if (speaker != null && line.index in headed) {
+                        Text(
+                            speakerLabel(speaker, speakers.speakers),
+                            color = speakerColor(speaker),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 70.dp, top = 8.dp).heightIn(min = 32.dp).clickable { onName(line) },
+                        )
+                    }
                     val current = position != null && position >= line.startMillis && position < line.endMillis
                     val editLabel = stringResource(R.string.edit_line)
                     Row(

@@ -56,6 +56,9 @@ fun NewMeetingDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (titleOptional) {
+                    Text(stringResource(R.string.online_call_tip), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         },
         confirmButton = { TextButton(onClick = { onConfirm(type, title.trim().ifEmpty { null }) }) { Text(confirmLabel) } },

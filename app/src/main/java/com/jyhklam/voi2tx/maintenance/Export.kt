@@ -151,11 +151,14 @@ class Exporter(
     private fun time(millis: Long): String = DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(Instant.ofEpochMilli(millis).atZone(zone()))
 
     companion object {
-        /** Everything the person made. Derived search data and device-local model and job records are left out. */
+        /**
+         * Everything the person made. Derived search data and device-local model and job records are
+         * left out, and so is voice data (voice_profile, meeting_speaker): it never leaves the phone.
+         */
         val EXPORT_TABLES = listOf(
             "capture", "transcript", "media_asset", "location", "topic", "topic_alias", "topic_relation", "entry", "entry_topic",
             "decision", "task", "recurrence", "reminder", "revision", "activity", "ai_proposal", "assistant_message",
-            "meeting", "meeting_mark", "meeting_summary",
+            "meeting", "meeting_mark", "meeting_summary", "person",
         )
 
         /** Quotes a CSV cell when needed, and defuses cells a spreadsheet would run as a formula. */

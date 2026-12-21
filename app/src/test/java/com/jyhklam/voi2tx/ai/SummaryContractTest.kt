@@ -166,4 +166,41 @@ class SummaryContractTest {
         val m = SummaryContract.merge(MeetingType.MEETING, listOf(partSummary(0, listOf("a")), partSummary(1, listOf("b"))), "Whole meeting.")
         assertEquals("Whole meeting.", m.overview)
     }
+
+    @Test
+    fun promptLinesCarryNames() {
+        val lines = listOf(
+            TranscriptLine(0, 1_000, 2_000, "Budget is fine", speaker = 1),
+            TranscriptLine(1, 3_000, 4_000, "Agreed", speaker = 2),
+            TranscriptLine(2, 5_000, 6_000, "I will send it", speaker = 3),
+            TranscriptLine(3, 7_000, 8_000, "nobody yet"),
+        )
+        val text = SummaryContract.parts(lines, names = mapOf(1 to "Mr Tan", 3 to "Me")).single().text
+        assertEquals("00:01 Mr Tan: Budget is fine\n00:03 Speaker 2: Agreed\n00:05 Me: I will send it\n00:07 nobody yet", text)
+        val p = SummaryContract.partPrompt(MeetingType.MEETING, SummaryLanguage.AS_SPOKEN, part, 1, withSpeakers = true)
+        assertTrue(p.system.contains("agreedBy"))
+        assertTrue(p.system.contains("written exactly as their name appears"))
+        assertTrue(p.grammar.contains("agreedBy"))
+        assertFalse(SummaryContract.partPrompt(MeetingType.MEETING, SummaryLanguage.AS_SPOKEN, part, 1).grammar.contains("agreedBy"))
+        assertEquals(2, SummaryContract.PROMPT_VERSION)
+    }
+
+    @Test
+    fun decisionsParseAgreedBy() {
+        val json = JSONObject()
+            .put("overview", "o")
+            .put("keyPoints", JSONArray())
+            .put("decisions", JSONArray().put(JSONObject().put("text", "Launch in March").put("agreedBy", JSONArray(listOf("Mr Tan", " Me ", "")))).put("Old shape"))
+            .put("todos", JSONArray())
+            .put("openQuestions", JSONArray())
+            .put("map", JSONArray())
+        val s = SummaryContract.parsePart(json.toString(), MeetingType.MEETING, part)
+        assertEquals(
+            listOf(
+                SummaryItem("Launch in March", agreedBy = listOf("Mr Tan", "Me"), fromMillis = 60_000, toMillis = 120_000),
+                SummaryItem("Old shape", fromMillis = 60_000, toMillis = 120_000),
+            ),
+            s.items(SectionKind.DECISIONS),
+        )
+    }
 }

@@ -18,7 +18,13 @@ interface ProcessingDao {
             state IN ('WAITING', 'READY')
             OR (state = 'FAILED_RETRYABLE' AND (nextAttemptAt IS NULL OR nextAttemptAt <= :now))
             OR (state = 'RUNNING' AND (leaseUntil IS NULL OR leaseUntil < :now OR updatedAt < :processStartedAt))
-        ) ORDER BY EXISTS (SELECT 1 FROM meeting m WHERE m.captureId = job.captureId), createdAt LIMIT 1
+        )
+        -- A summary waits while the meeting's speakers are still being found (or retried).
+        AND NOT (:kind = 'SUMMARIZE' AND EXISTS (
+            SELECT 1 FROM job s WHERE s.captureId = job.captureId AND s.kind = 'SPEAKERS'
+            AND s.state IN ('WAITING', 'READY', 'RUNNING', 'FAILED_RETRYABLE')
+        ))
+        ORDER BY EXISTS (SELECT 1 FROM meeting m WHERE m.captureId = job.captureId), createdAt LIMIT 1
         """,
     )
     suspend fun nextRunnable(kind: String, now: Long, processStartedAt: Long = 0): JobEntity?

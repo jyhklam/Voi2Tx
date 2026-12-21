@@ -17,6 +17,11 @@ internal object WhisperNative {
     external fun segmentStart(handle: Long, i: Int): Long
     external fun segmentEnd(handle: Long, i: Int): Long
     external fun segmentNoSpeech(handle: Long, i: Int): Float
+    external fun tokenCount(handle: Long, i: Int): Int
+    external fun tokenIsText(handle: Long, i: Int, j: Int): Boolean
+    external fun tokenBytes(handle: Long, i: Int, j: Int): ByteArray
+    external fun tokenStart(handle: Long, i: Int, j: Int): Long
+    external fun tokenEnd(handle: Long, i: Int, j: Int): Long
     external fun language(handle: Long): String
     external fun systemInfo(): String
 }
@@ -106,10 +111,17 @@ private class WhisperModel(private var handle: Long) : SpeechModel {
             val text = WhisperNative.segmentText(handle, i).trim()
             // Segments whisper itself rates as almost certainly silence are dropped.
             if (text.isEmpty() || WhisperNative.segmentNoSpeech(handle, i) > 0.9f) null
-            else SttSegment(WhisperNative.segmentStart(handle, i), WhisperNative.segmentEnd(handle, i), text)
+            else SttSegment(WhisperNative.segmentStart(handle, i), WhisperNative.segmentEnd(handle, i), text, words(i))
         }
         return SttResult(joinSegments(segments.map { it.text }), WhisperNative.language(handle).ifEmpty { null }, segments)
     }
+
+    private fun words(i: Int): List<SttWord> = runCatching {
+        val tokens = (0 until WhisperNative.tokenCount(handle, i)).filter { WhisperNative.tokenIsText(handle, i, it) }.map { j ->
+            SttToken(WhisperNative.tokenBytes(handle, i, j), WhisperNative.tokenStart(handle, i, j), WhisperNative.tokenEnd(handle, i, j))
+        }
+        TranscriptLines.words(tokens)
+    }.getOrDefault(emptyList())
 
     override fun close() {
         if (handle != 0L) {

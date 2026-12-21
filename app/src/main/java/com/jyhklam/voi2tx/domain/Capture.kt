@@ -10,7 +10,7 @@ enum class CaptureKind { VOICE, TEXT, PHOTO }
 enum class CaptureState { RECORDING, SAVED, QUEUED, PROCESSING, READY, REVIEW_REQUIRED, FAILED_RETRYABLE, FAILED_PERMANENT, CANCELED }
 
 /** Kinds of queued background work. */
-enum class JobKind { TRANSCRIBE, EXTRACT, SUMMARIZE }
+enum class JobKind { TRANSCRIBE, EXTRACT, SUMMARIZE, SPEAKERS }
 
 /**
  * Job lifecycle. WAITING means the work is queued but nothing can run it yet

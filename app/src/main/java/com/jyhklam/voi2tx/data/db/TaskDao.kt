@@ -25,6 +25,7 @@ data class TaskRow(
     val subtaskCount: Int,
     val subtasksDone: Int,
     val nextReminderAt: Long?,
+    val forName: String? = null,
 )
 
 private const val TASK_ROW = """
@@ -34,7 +35,8 @@ private const val TASK_ROW = """
         (SELECT group_concat(et.topicId, '|') FROM entry_topic et WHERE et.entryId = e.id) AS topicIds,
         (SELECT COUNT(*) FROM task s JOIN entry se ON se.id = s.entryId WHERE s.parentTaskId = t.entryId AND se.deletedAt IS NULL AND s.status != 'CANCELED') AS subtaskCount,
         (SELECT COUNT(*) FROM task s JOIN entry se ON se.id = s.entryId WHERE s.parentTaskId = t.entryId AND se.deletedAt IS NULL AND s.status = 'DONE') AS subtasksDone,
-        (SELECT MIN(m.scheduledAt) FROM reminder m WHERE m.entryId = t.entryId AND m.state IN ('SCHEDULED', 'SNOOZED')) AS nextReminderAt
+        (SELECT MIN(m.scheduledAt) FROM reminder m WHERE m.entryId = t.entryId AND m.state IN ('SCHEDULED', 'SNOOZED')) AS nextReminderAt,
+        t.forName
     FROM task t
     JOIN entry e ON e.id = t.entryId
     LEFT JOIN recurrence r ON r.id = t.recurrenceId

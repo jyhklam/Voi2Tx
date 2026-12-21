@@ -328,4 +328,20 @@ class SummaryServiceTest {
         assertTrue(provider.asked.isEmpty())
         assertEquals(JobState.CANCELED.name, job().state)
     }
+
+    @Test
+    fun theSummaryWaitsForSpeakers() = runBlocking {
+        meeting(lines = 3)
+        db.captureDao().insertJob(JobEntity("sp", "m", JobKind.SPEAKERS.name, "speakers:m:r1", JobState.WAITING.name, 0, null, null, null, 1, null, 1, 1))
+        assertEquals(0, service.runPending { false })
+        assertEquals(JobState.WAITING.name, job().state)
+    }
+
+    @Test
+    fun theSummaryRunsWhenSpeakersFailed() = runBlocking {
+        meeting(lines = 3)
+        db.captureDao().insertJob(JobEntity("sp", "m", JobKind.SPEAKERS.name, "speakers:m:r1", JobState.FAILED_PERMANENT.name, 3, null, null, "SPEAKERS", 1, null, 1, 1))
+        assertEquals(1, service.runPending { false })
+        assertEquals(JobState.SUCCEEDED.name, job().state)
+    }
 }

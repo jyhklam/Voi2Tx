@@ -28,6 +28,8 @@ data class CaptureText(
     val markNotes: String? = null,
     /** A meeting's summary, as plain text. */
     val summaryText: String? = null,
+    /** A meeting's named speakers (v1.2): found by who was there. */
+    val speakerNames: String? = null,
 )
 
 data class ConversationRow(val conversationId: String, val firstQuestion: String, val startedAt: Long, val messages: Int)
@@ -111,7 +113,9 @@ interface SearchDao {
             (SELECT e.id FROM entry e WHERE e.captureId = c.id AND e.deletedAt IS NULL ORDER BY e.createdAt LIMIT 1) AS filedEntryId,
             (SELECT m.title FROM meeting m WHERE m.captureId = c.id) AS meetingTitle,
             (SELECT group_concat(k.note, ' · ') FROM meeting_mark k WHERE k.captureId = c.id AND k.note IS NOT NULL) AS markNotes,
-            (SELECT s.searchText FROM meeting_summary s WHERE s.captureId = c.id) AS summaryText
+            (SELECT s.searchText FROM meeting_summary s WHERE s.captureId = c.id) AS summaryText,
+            (SELECT group_concat(p.name, ' · ') FROM meeting_speaker ms JOIN person p ON p.id = ms.personId
+                WHERE ms.captureId = c.id AND p.deletedAt IS NULL) AS speakerNames
         FROM capture c WHERE c.id = :id
         """,
     )

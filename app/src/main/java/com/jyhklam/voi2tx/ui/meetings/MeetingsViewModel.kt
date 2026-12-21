@@ -56,6 +56,7 @@ class MeetingsViewModel(
     private val summaryProgress: SummaryProgress,
     private val summaryTasks: SummaryTasks,
     val slides: SlidesExporter,
+    val speakers: com.jyhklam.voi2tx.speakers.SpeakerFeature,
 ) : ViewModel() {
     val all: StateFlow<List<Meeting>> = meetings.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -84,10 +85,11 @@ class MeetingsViewModel(
         latest != null && original != null && latest.version != original.version && latest.text != original.text
     }
 
-    /** Plain text with times, for Copy and Share. */
-    suspend fun transcriptText(id: String, title: String): String {
+    /** Plain text with times (and speaker names, when found), for Copy and Share. */
+    suspend fun transcriptText(id: String, title: String, unnamed: (Int) -> String): String {
         val lines = withContext(Dispatchers.IO) { transcription.observeLines(id).first() }
-        return title + "\n\n" + lines.joinToString("\n") { formatStamp(it.startMillis) + "  " + it.text }
+        val names = speakers.names.observe(id).first().associate { it.number to (it.name ?: unnamed(it.number)) }
+        return com.jyhklam.voi2tx.speakers.SpeakerNames.transcriptText(title, lines, names, ::formatStamp)
     }
 
     fun play(meeting: Meeting) {
@@ -237,6 +239,38 @@ class MeetingsViewModel(
         }.flowOn(Dispatchers.IO)
 
     /** Runs a Summary tab action that needs no screen; [onSlidesFailed] is called when the slides could not be saved. */
+    /** Speakers for the meeting screen (v1.2). */
+    fun speakersUi(id: String): Flow<SpeakersUi> = combine(
+        combine(speakers.names.observe(id), speakers.names.people(), ::Pair),
+        speakers.observeJob(id), speakers.progress, speakers.available, speakers.offerDownload,
+    ) { (named, people), job, run, available, offer ->
+        SpeakersUi(named, people, job, run?.takeIf { it.captureId == id }?.percent, available, offer)
+    }
+
+    /** [meName] names the person the first time they say "This is me". */
+    fun speakerAction(id: String, action: SpeakerAction, meName: String) {
+        viewModelScope.launch {
+            val repo = speakers.names
+            when (action) {
+                is SpeakerAction.Assign -> {
+                    val target = when (val t = action.target) {
+                        is SpeakerTarget.Speaker -> com.jyhklam.voi2tx.speakers.AssignTarget.Speaker(t.number)
+                        is SpeakerTarget.Person -> com.jyhklam.voi2tx.speakers.AssignTarget.Person(t.id)
+                        is SpeakerTarget.NewPerson -> com.jyhklam.voi2tx.speakers.AssignTarget.NewPerson(t.name)
+                        SpeakerTarget.Me -> com.jyhklam.voi2tx.speakers.AssignTarget.Me(meName)
+                    }
+                    repo.assign(id, action.lineIndex, action.from, target)
+                }
+                is SpeakerAction.RenamePerson -> repo.rename(action.personId, action.name)
+                is SpeakerAction.Merge -> repo.merge(id, action.from, action.into)
+                is SpeakerAction.Split -> repo.splitLine(id, action.lineIndex, action.at)
+                is SpeakerAction.Find -> speakers.find(id, action.aboutPeople)
+                SpeakerAction.Download -> speakers.download()
+                SpeakerAction.DismissDownload -> speakers.dismissOffer()
+            }
+        }
+    }
+
     fun summaryAction(id: String, action: SummaryAction, onSlidesFailed: () -> Unit) {
         viewModelScope.launch {
             when (action) {
@@ -279,9 +313,10 @@ class MeetingsViewModel(
         private val summaryProgress: SummaryProgress,
         private val summaryTasks: SummaryTasks,
         private val slides: SlidesExporter,
+        private val speakers: com.jyhklam.voi2tx.speakers.SpeakerFeature,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            MeetingsViewModel(meetings, transcription, deletion, progress, player, marks, scheduler, photoFile, summaries, summaryProgress, summaryTasks, slides) as T
+            MeetingsViewModel(meetings, transcription, deletion, progress, player, marks, scheduler, photoFile, summaries, summaryProgress, summaryTasks, slides, speakers) as T
     }
 }

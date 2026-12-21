@@ -105,9 +105,15 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
         // Meeting summaries come after quick notes are transcribed and sorted. When a summary steps aside
         // for a new quick note, that note goes next, then the summary carries on (a few rounds at most).
         var rounds = 0
+        // Speakers are found before the summary (it waits for them), with the same stepping aside.
         while (!isStopped && rounds++ < 5) {
-            container.summaries.runPending(isStopped = { isStopped })
-            if (!container.summaries.steppedAside || isStopped) break
+            container.speakers.runPending(isStopped = { isStopped })
+            var aside = container.speakers.steppedAside
+            if (!aside && !isStopped) {
+                container.summaries.runPending(isStopped = { isStopped })
+                aside = container.summaries.steppedAside
+            }
+            if (!aside || isStopped) break
             container.transcription.runPending(isStopped = { isStopped }) {}
             if (!isStopped) container.extraction.runPending(isStopped = { isStopped })
         }

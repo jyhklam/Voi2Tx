@@ -303,6 +303,7 @@ private fun benchLine(r: BenchResult): String {
             ModelTask.STT -> R.string.bench_stt
             ModelTask.LLM -> R.string.bench_llm
             ModelTask.EMBEDDING -> R.string.bench_embed
+            ModelTask.SPEAKER_SEGMENTATION, ModelTask.SPEAKER_VOICE -> R.string.speaker_voices
         },
     )
     return when (r.status) {
@@ -313,6 +314,7 @@ private fun benchLine(r: BenchResult): String {
                 ModelTask.STT -> R.string.bench_result_stt
                 ModelTask.LLM -> R.string.bench_result_llm
                 ModelTask.EMBEDDING -> R.string.bench_result_embed
+                ModelTask.SPEAKER_SEGMENTATION, ModelTask.SPEAKER_VOICE -> R.string.bench_result_speakers
             },
             task, r.score, r.loadMillis, r.runMillis,
         )

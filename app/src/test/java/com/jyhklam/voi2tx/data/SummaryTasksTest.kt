@@ -76,7 +76,7 @@ class SummaryTasksTest {
         val entry = db.knowledgeDao().entry(id)!!
         assertEquals("Send budget sheet", entry.title)
         assertTrue(entry.body, entry.body.contains("From meeting: Weekly sync, 21 Dec 2026"))
-        assertTrue(entry.body.contains("Owner: Amy"))
+        assertTrue(entry.body.contains("For Amy"))
         assertEquals(id, summary().items(SectionKind.TODOS)[0].taskId)
         assertFalse(db.summaryDao().get("m")!!.edited)
     }
@@ -144,5 +144,29 @@ class SummaryTasksTest {
         val id = summaryTasks.add("m", 0)
         tasks.completeTask(id)
         assertEquals(setOf(0), summaryTasks.inTasks("m", summary()))
+    }
+
+    private suspend fun todos(vararg owners: String?) {
+        val s = MeetingSummary("o", mapOf(SectionKind.TODOS to owners.mapIndexed { i, o -> SummaryItem("Job $i", owner = o) }), emptyList())
+        db.summaryDao().upsert(MeetingSummaryEntity("m", SummaryCodec.encode(s), "[]", 1, false, "AS_SPOKEN", null, 1, 1, "", null, null, 1, 1))
+    }
+
+    @Test
+    fun myTodoBecomesMyTask() = runBlocking {
+        db.speakerDao().upsertPerson(com.jyhklam.voi2tx.data.db.PersonEntity("me", "Joy", isMe = true, createdAt = 1, updatedAt = 1, deletedAt = null))
+        todos("Me", "joy", null)
+        for (i in 0..2) {
+            val id = summaryTasks.add("m", i)
+            assertNull(db.taskDao().task(id)!!.forName)
+            assertFalse(db.knowledgeDao().entry(id)!!.body.contains("For "))
+        }
+    }
+
+    @Test
+    fun someoneElsesTodoIsMarkedForThem() = runBlocking {
+        val id = summaryTasks.add("m", 0)
+        assertEquals("Amy", db.taskDao().task(id)!!.forName)
+        assertTrue(db.knowledgeDao().entry(id)!!.body.contains("For Amy"))
+        assertEquals("Amy", tasks.observeTasks().first().single { it.id == id }.forName)
     }
 }

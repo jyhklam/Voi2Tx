@@ -36,6 +36,12 @@ data class SlideLabels(
     val writtenBy: String,
     val mistakes: String,
     val locale: Locale = Locale.ENGLISH,
+    /** "%1$s — agreed by %2$s": a decision and who agreed (v1.2). */
+    val agreedBy: String = "%1\$s — agreed by %2\$s",
+    /** "Speakers: %1$s" on the details slide. */
+    val speakers: String = "Speakers: %1\$s",
+    /** "Speaker %1$d": a speaker nobody has named. */
+    val unnamed: String = "Speaker %1\$d",
 ) {
     companion object {
         val ENGLISH = SlideLabels(
@@ -78,6 +84,8 @@ object SlidesBuilder {
         writtenOn: LocalDate,
         labels: SlideLabels,
         zone: ZoneId = ZoneId.systemDefault(),
+        /** Speaker names and their share of the talking in percent, when speakers were found. */
+        speakers: List<Pair<String, Int>> = emptyList(),
     ): Deck {
         val slides = mutableListOf<Slide>()
         val type = labels.types.getValue(meeting.type)
@@ -98,7 +106,11 @@ object SlidesBuilder {
 
         for (kind in kinds.filter { it != SectionKind.TODOS }) {
             summary.items(kind).chunked(PER_SLIDE).forEachIndexed { i, chunk ->
-                slides += BulletSlide(title(labels.sections.getValue(kind), i), chunk.map { Bullet(it.text, it.detail) }, ranges(chunk))
+                val bullets = chunk.map { item ->
+                    val text = if (item.agreedBy.isEmpty()) item.text else labels.agreedBy.format(item.text, item.agreedBy.joinToString(", "))
+                    Bullet(text, item.detail)
+                }
+                slides += BulletSlide(title(labels.sections.getValue(kind), i), bullets, ranges(chunk))
             }
         }
         if (SectionKind.TODOS in kinds) {
@@ -124,7 +136,11 @@ object SlidesBuilder {
         val written = DateTimeFormatter.ofPattern("d MMM yyyy", labels.locale).format(writtenOn)
         slides += BulletSlide(
             labels.details,
-            listOfNotNull("$type · $whenText", length, labels.writtenBy.format(modelName, written), labels.mistakes).map { Bullet(it) },
+            listOfNotNull(
+                "$type · $whenText", length,
+                speakers.takeIf { it.isNotEmpty() }?.let { s -> labels.speakers.format(s.joinToString(", ") { "${it.first} ${it.second}%" }) },
+                labels.writtenBy.format(modelName, written), labels.mistakes,
+            ).map { Bullet(it) },
         )
         return Deck(meeting.title, slides)
     }

@@ -222,6 +222,7 @@ fun TaskRow(task: TaskItem, today: LocalDate, onToggle: () -> Unit, onOpen: () -
                 overflow = TextOverflow.Ellipsis,
             )
             val meta = buildList {
+                task.forName?.let { add(stringResource(R.string.task_for, it)) }
                 task.due?.let { add(formatDue(it)) }
                 if (task.recurrence != null) add(repeatLabel(task.recurrence))
                 if (task.subtaskCount > 0) add(stringResource(R.string.subtasks_progress, task.subtasksDone, task.subtaskCount))

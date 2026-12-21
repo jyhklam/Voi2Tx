@@ -68,6 +68,8 @@ class FakeEngine : SpeechEngine {
     var problem: EngineProblem? = null
     var text = "hello world"
     var failTranscribe = false
+    /** Word timings returned with the single segment (empty: none). */
+    var words: List<com.jyhklam.voi2tx.stt.SttWord> = emptyList()
     val loaded = mutableListOf<String>()
     val languages = mutableListOf<String?>()
 
@@ -81,7 +83,7 @@ class FakeEngine : SpeechEngine {
                 if (failTranscribe) throw SttFailedException("boom")
                 languages += language
                 onProgress(100)
-                return SttResult(text, language ?: "en", listOf(SttSegment(0, pcm.size * 1000L / 16_000, text)))
+                return SttResult(text, language ?: "en", listOf(SttSegment(0, pcm.size * 1000L / 16_000, text, words)))
             }
             override fun close() {}
         }

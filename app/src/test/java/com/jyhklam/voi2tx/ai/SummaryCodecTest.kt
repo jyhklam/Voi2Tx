@@ -50,4 +50,13 @@ class SummaryCodecTest {
         assertEquals(listOf(SectionKind.KEY_POINTS, SectionKind.DECISIONS, SectionKind.TODOS, SectionKind.OPEN_QUESTIONS), MeetingType.MEETING.sections())
         assertEquals(listOf(SectionKind.KEY_POINTS, SectionKind.TODOS), MeetingType.OTHER.sections())
     }
+
+    @Test
+    fun oldSummariesWithoutAgreedByStillDecode() {
+        val old = """{"overview":"o","sections":{"DECISIONS":[{"text":"Launch in March"}]},"map":[]}"""
+        assertEquals(emptyList<String>(), SummaryCodec.decode(old).items(SectionKind.DECISIONS).single().agreedBy)
+        val s = MeetingSummary("o", mapOf(SectionKind.DECISIONS to listOf(SummaryItem("Launch", agreedBy = listOf("Mr Tan", "Amy")))), emptyList())
+        assertEquals(s, SummaryCodec.decode(SummaryCodec.encode(s)))
+        assertTrue(SummaryCodec.searchText(s).contains("Mr Tan"))
+    }
 }

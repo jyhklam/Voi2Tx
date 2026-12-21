@@ -55,6 +55,8 @@ class TranscriptionService(
     /** When this app process started; a job claimed before then was cut off by the process being killed. 0: not used. */
     private val processStartedAt: Long = 0,
     private val progress: TranscriptionProgress = TranscriptionProgress(),
+    /** True when speaker separation is on and its models are installed (v1.2). */
+    private val speakersReady: suspend () -> Boolean = { false },
 ) {
     /** Recordings the person asked to stop (or deleted) while they were being transcribed. */
     private val stopRequests: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
@@ -93,7 +95,7 @@ class TranscriptionService(
         if (index !in lines.indices) return@withTransaction
         val clean = text.trim()
         if (clean == lines[index].text) return@withTransaction
-        val updated = if (clean.isEmpty()) lines.filterIndexed { i, _ -> i != index } else lines.map { if (it.index == index) it.copy(text = clean) else it }
+        val updated = if (clean.isEmpty()) lines.filterIndexed { i, _ -> i != index } else lines.map { if (it.index == index) it.copy(text = clean, words = emptyList()) else it }
         val limit = if (db.meetingDao().isMeeting(captureId)) MAX_MEETING_TEXT else MAX_TEXT
         modelDao.insertTranscript(
             latest.copy(
@@ -247,7 +249,8 @@ class TranscriptionService(
                 )
                 if (detected == null) detected = result.language
                 result.segments.forEach { s ->
-                    segments.put(JSONObject().put("start", base + s.startMillis).put("end", base + s.endMillis).put("text", s.text))
+                    val words = TranscriptLines.lineWords(s.text, s.words).map { it.copy(startMillis = base + it.startMillis, endMillis = base + it.endMillis) }
+                    segments.put(TranscriptLines.toJson(TranscriptLine(0, base + s.startMillis, base + s.endMillis, s.text, words = words)))
                 }
                 texts += result.text
                 checkpoint.chunksDone = index
@@ -339,6 +342,15 @@ class TranscriptionService(
                         inputRevision = revision, modelConfigRef = null, createdAt = clock(), updatedAt = clock(),
                     ),
                 )
+            }
+            // v1.2: when speaker separation is on and its models are installed, find speakers first (the summary waits).
+            if (isMeeting && speakersReady()) {
+                val speakers = db.captureDao().jobsFor(captureId).filter { it.kind == JobKind.SPEAKERS.name }
+                if (speakers.none { it.state in settled }) {
+                    db.captureDao().insertJob(
+                        com.jyhklam.voi2tx.speakers.SpeakerService.newJob(captureId, (speakers.maxOfOrNull { it.inputRevision } ?: 0) + 1, clock()),
+                    )
+                }
             }
             if (!isMeeting) db.captureDao().insertJob(
                 JobEntity(

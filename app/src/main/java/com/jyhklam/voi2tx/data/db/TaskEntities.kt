@@ -52,6 +52,8 @@ data class TaskEntity(
     val recurrenceId: String?,
     val revision: Int,
     val updatedAt: Long,
+    /** A meeting to-do someone else owns: shown as "For <name>" (null: the person's own). */
+    val forName: String? = null,
 )
 
 @Entity(

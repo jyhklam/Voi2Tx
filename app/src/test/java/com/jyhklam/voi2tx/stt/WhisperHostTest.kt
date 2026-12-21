@@ -72,6 +72,12 @@ class WhisperHostTest {
         assertEquals("en", result.language)
         assertTrue(result.segments.isNotEmpty())
         assertTrue(result.segments.last().endMillis in 9_000..12_000)
+        // Word timings (token timestamps) come through for speaker splitting.
+        val words = result.segments.flatMap { it.words }
+        println("Words: " + words.joinToString { "${it.text}@${it.startMillis}-${it.endMillis}" })
+        assertTrue(words.map { it.text.lowercase().trim(',', '.') }.containsAll(listOf("ask", "country")))
+        assertTrue(words.zipWithNext().all { (a, b) -> a.startMillis <= b.startMillis })
+        assertTrue(words.all { it.endMillis in 0..12_000 })
     }
 
     @Test

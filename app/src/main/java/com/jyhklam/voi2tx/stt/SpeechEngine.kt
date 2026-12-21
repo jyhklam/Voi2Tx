@@ -3,7 +3,13 @@ package com.jyhklam.voi2tx.stt
 import java.io.Closeable
 import java.io.File
 
-data class SttSegment(val startMillis: Long, val endMillis: Long, val text: String)
+/** One word as speech-to-text timed it (a CJK character counts as a word). */
+data class SttWord(val startMillis: Long, val endMillis: Long, val text: String)
+
+/** One raw recogniser token: its bytes (a CJK character can span two tokens) and its times. */
+class SttToken(val bytes: ByteArray, val startMillis: Long, val endMillis: Long)
+
+data class SttSegment(val startMillis: Long, val endMillis: Long, val text: String, val words: List<SttWord> = emptyList())
 
 data class SttResult(val text: String, val language: String?, val segments: List<SttSegment>)
 

@@ -41,6 +41,7 @@ fun MeetingRoute(
     val lines by remember(id) { vm.lines(id) }.collectAsStateWithLifecycle(emptyList())
     val edited by remember(id) { vm.edited(id) }.collectAsStateWithLifecycle(false)
     val summary by remember(id) { vm.summaryUi(id) }.collectAsStateWithLifecycle(SummaryUi())
+    val speakers by remember(id) { vm.speakersUi(id) }.collectAsStateWithLifecycle(SpeakersUi())
     val play by vm.player.state.collectAsStateWithLifecycle()
     val progress by vm.progress.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(MeetingTab.AUDIO) }
@@ -69,8 +70,8 @@ fun MeetingRoute(
         onLineTap = { vm.playFrom(meeting, it) },
         onEditLine = { index, text -> vm.editLine(id, index, text) },
         onRestoreOriginal = { vm.restoreOriginal(id) },
-        onCopy = { scope.launch { copy(context, vm.transcriptText(id, meeting.title)) } },
-        onShare = { scope.launch { share(context, meeting, vm.transcriptText(id, meeting.title)) } },
+        onCopy = { scope.launch { copy(context, vm.transcriptText(id, meeting.title) { context.getString(R.string.speaker_n, it) }) } },
+        onShare = { scope.launch { share(context, meeting, vm.transcriptText(id, meeting.title) { context.getString(R.string.speaker_n, it) }) } },
         onRename = { title, type -> vm.rename(id, title, type) },
         onEditMark = vm::setNote,
         onDeleteMark = vm::deleteMark,
@@ -81,6 +82,8 @@ fun MeetingRoute(
         photoFile = vm.photoFile,
         modifier = modifier,
         waitingPercent = waitingPercent,
+        speakers = speakers,
+        onSpeakers = { vm.speakerAction(id, it, context.getString(R.string.me)) },
         summary = summary,
         onSummary = { action ->
             when (action) {

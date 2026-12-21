@@ -1,3 +1,7 @@
+import java.io.File
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -78,6 +82,15 @@ android {
     buildFeatures {
         compose = true
     }
+    packaging {
+        jniLibs {
+            // Compressed in the APK (unpacked at install): keeps the GitHub download about 10 MB
+            // smaller now that onnxruntime is included.
+            useLegacyPackaging = true
+            // From the sherpa-onnx AAR only libonnxruntime.so and libsherpa-onnx-jni.so are used.
+            excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
+        }
+    }
     testOptions {
         // Repository and migration tests run on the JVM with Robolectric (no emulator needed).
         unitTests.isIncludeAndroidResources = true
@@ -124,6 +137,50 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// sherpa-onnx (Apache 2.0, k2-fsa) for speaker separation. The release AAR is downloaded once into
+// build/ and checked against a pinned SHA-256; it is never committed. Only the two arm64 libraries
+// the app uses are packaged (see packaging below).
+val sherpaVersion = "1.13.8"
+val sherpaSha256 = "633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96"
+val sherpaAar = layout.buildDirectory.file("sherpa/sherpa-onnx-$sherpaVersion.aar")
+val downloadSherpa by tasks.registering {
+    val out = sherpaAar
+    outputs.file(out)
+    doLast {
+        val file = out.get().asFile
+        fun sha(f: File): String {
+            val md = MessageDigest.getInstance("SHA-256")
+            f.inputStream().use { input ->
+                val buf = ByteArray(1 shl 16)
+                while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+            }
+            return md.digest().joinToString("") { b -> String.format("%02x", b) }
+        }
+        if (file.exists() && sha(file) == sherpaSha256) return@doLast
+        file.parentFile.mkdirs()
+        val part = File(file.path + ".part")
+        val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/sherpa-onnx-$sherpaVersion.aar"
+        var lastError: Exception? = null
+        for (attempt in 1..4) {
+            try {
+                URI(url).toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+                lastError = null
+                break
+            } catch (e: Exception) {
+                lastError = e
+                Thread.sleep(2000L * attempt)
+            }
+        }
+        lastError?.let { throw GradleException("Could not download sherpa-onnx: ${it.message}", it) }
+        val got = sha(part)
+        if (got != sherpaSha256) {
+            part.delete()
+            throw GradleException("sherpa-onnx AAR checksum mismatch: $got")
+        }
+        if (!part.renameTo(file)) throw GradleException("Could not move the sherpa-onnx AAR into place")
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.biometric)
@@ -141,6 +198,7 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.session)
     implementation(project(":llm"))
+    implementation(files(sherpaAar).builtBy(downloadSherpa))
     ksp(libs.androidx.room.compiler)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

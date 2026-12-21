@@ -28,6 +28,8 @@ data class TaskItem(
     val subtaskCount: Int,
     val subtasksDone: Int,
     val nextReminderAt: Long?,
+    /** Someone else's to-do from a meeting (v1.2). */
+    val forName: String? = null,
 )
 
 data class Reminder(

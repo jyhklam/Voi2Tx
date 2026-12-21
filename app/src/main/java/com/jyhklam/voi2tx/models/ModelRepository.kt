@@ -75,12 +75,16 @@ class ModelRepository(
     private val llm: LlmEngine? = null,
     /** Local embedding runtime for search; null where the app has none (some tests). */
     private val embeddings: EmbeddingEngine? = null,
+    /** Speaker separation runtime: why it cannot run (null if it can), and a test run of one model file. */
+    private val speakerProblem: (() -> EngineProblem?)? = null,
+    private val speakerCheck: (ModelTask, File) -> Unit = { _, _ -> },
 ) {
     /** Why models of [task] cannot run on this phone, or null if they can. */
     fun problemFor(task: ModelTask): EngineProblem? = when (task) {
         ModelTask.STT -> engine.problem()
         ModelTask.LLM -> llm?.problem() ?: if (llm == null) EngineProblem.LIBRARY_MISSING else null
         ModelTask.EMBEDDING -> embeddings?.problem() ?: if (embeddings == null) EngineProblem.LIBRARY_MISSING else null
+        ModelTask.SPEAKER_SEGMENTATION, ModelTask.SPEAKER_VOICE -> speakerProblem?.invoke() ?: if (speakerProblem == null) EngineProblem.LIBRARY_MISSING else null
     }
 
     private fun unsupported(task: ModelTask) =
@@ -232,6 +236,7 @@ class ModelRepository(
                         check(expected == null || v.size == expected) { "Unexpected vector size ${v.size}" }
                         check(v.isUnitVector()) { "Vector not normalised" }
                     }
+                    ModelTask.SPEAKER_SEGMENTATION, ModelTask.SPEAKER_VOICE -> speakerCheck(task, file(row))
                     else -> engine.load(file(row)).use { it.transcribe(FloatArray(STT_SAMPLE_RATE), "en", null) }
                 }
             }

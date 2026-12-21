@@ -42,7 +42,7 @@ object SummaryCodec {
     /** Everything a person might search a summary for. */
     fun searchText(s: MeetingSummary): String = buildList {
         if (s.overview.isNotBlank()) add(s.overview)
-        s.sections.values.flatten().forEach { i -> add(listOfNotNull(i.text, i.detail, i.owner).joinToString(" ")) }
+        s.sections.values.flatten().forEach { i -> add((listOfNotNull(i.text, i.detail, i.owner) + i.agreedBy).joinToString(" ")) }
         s.map.forEach { b -> add((listOf(b.topic) + b.leaves).joinToString(" ")) }
     }.joinToString("\n")
 
@@ -53,6 +53,7 @@ object SummaryCodec {
         i.fromMillis?.let { put("from", it) }
         i.toMillis?.let { put("to", it) }
         i.taskId?.let { put("taskId", it) }
+        if (i.agreedBy.isNotEmpty()) put("agreedBy", JSONArray(i.agreedBy))
     }
 
     private fun item(o: JSONObject) = SummaryItem(
@@ -61,6 +62,7 @@ object SummaryCodec {
         fromMillis = if (o.has("from")) o.getLong("from") else null,
         toMillis = if (o.has("to")) o.getLong("to") else null,
         taskId = o.str("taskId"),
+        agreedBy = o.optJSONArray("agreedBy")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty(),
     )
 
     private fun JSONObject.str(key: String): String? = if (has(key) && !isNull(key)) getString(key) else null

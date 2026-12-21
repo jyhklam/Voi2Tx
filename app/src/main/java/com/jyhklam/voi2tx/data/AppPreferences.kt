@@ -121,6 +121,26 @@ class AppPreferences(context: Context) {
     /** How long the app may be in the background before it locks again. */
     val lockAfterSeconds: StateFlow<Int> = _lockAfterSeconds
 
+    private val _tellSpeakersApart = MutableStateFlow(prefs.getBoolean(KEY_SPEAKERS, true))
+
+    /** v1.2: find who spoke when a meeting is transcribed (needs the speaker models). */
+    val tellSpeakersApart: StateFlow<Boolean> = _tellSpeakersApart
+
+    private val _speakerOfferDismissed = MutableStateFlow(prefs.getBoolean(KEY_SPEAKER_OFFER, false))
+
+    /** "Download speaker voices" was dismissed on a meeting: not offered again there. */
+    val speakerOfferDismissed: StateFlow<Boolean> = _speakerOfferDismissed
+
+    fun dismissSpeakerOffer() {
+        prefs.edit().putBoolean(KEY_SPEAKER_OFFER, true).apply()
+        _speakerOfferDismissed.value = true
+    }
+
+    fun setTellSpeakersApart(on: Boolean) {
+        prefs.edit().putBoolean(KEY_SPEAKERS, on).apply()
+        _tellSpeakersApart.value = on
+    }
+
     fun setAppLock(on: Boolean) {
         prefs.edit().putBoolean(KEY_LOCK, on).apply()
         _appLock.value = on
@@ -176,6 +196,8 @@ class AppPreferences(context: Context) {
         const val KEY_DIAG_CATEGORIES = "diagnostics.categories"
         const val KEY_DIAG_LEVEL = "diagnostics.level"
         const val KEY_LOCK = "security.appLock"
+        const val KEY_SPEAKERS = "meetings.tellSpeakersApart"
+        const val KEY_SPEAKER_OFFER = "meetings.speakerOfferDismissed"
         const val KEY_LOCK_AFTER = "security.lockAfterSeconds"
         private val BACKED_UP = setOf(
             KEY_STT_LANGUAGE, KEY_WIFI_ONLY, KEY_AI_MODE, KEY_PROVIDER_KIND, KEY_PROVIDER_URL, KEY_PROVIDER_MODEL, KEY_PROVIDER_SELF, KEY_RETENTION_DAYS,

@@ -33,12 +33,13 @@ class SummaryTasks(
         // Already in Tasks, perhaps from before "Write again": remember that task rather than add it twice.
         val id = liveTask(todo, from) ?: run {
             val dueDate = todo.due?.let { SpokenDue.parse(it, date) }
+            val forName = othersName(todo.owner)
             val notes = buildList {
                 add(from)
-                todo.owner?.let { add("Owner: $it") }
+                forName?.let { add("For $it") }
                 if (todo.due != null && dueDate == null) add("Due: ${todo.due}")
             }.joinToString("\n")
-            tasks.createTask(title = todo.text, notes = notes, due = dueDate?.let { Due(it) })
+            tasks.createTask(title = todo.text, notes = notes, due = dueDate?.let { Due(it) }, forName = forName)
         }
         if (todo.taskId == id) return@withTransaction id
         val updated = todos.toMutableList().also { it[index] = todo.copy(taskId = id) }
@@ -54,6 +55,14 @@ class SummaryTasks(
         val todo = summary.items(SectionKind.TODOS).indices.filter { it !in already }
         todo.forEach { add(captureId, it) }
         return todo.size
+    }
+
+    /** The owner's name when the to-do is someone else's; null when it is the person's own (or nobody's). */
+    private suspend fun othersName(owner: String?): String? {
+        val name = owner?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (name.equals(com.jyhklam.voi2tx.speakers.SpeakerNames.ME, ignoreCase = true)) return null
+        if (db.speakerDao().me()?.name?.trim()?.equals(name, ignoreCase = true) == true) return null
+        return name
     }
 
     /** Indexes of to-dos whose task still exists (open or done, not deleted). */

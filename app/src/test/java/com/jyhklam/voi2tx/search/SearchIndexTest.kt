@@ -339,4 +339,15 @@ class SearchIndexTest {
         assertEquals("\"水 管 工\" plumb*", SearchText.matchExpression(SearchText.terms("水管工 plumb")))
         assertEquals(null, SearchText.matchExpression(SearchText.terms("!!!")))
     }
+
+    @Test
+    fun searchFindsAMeetingByASpeakersName() = runBlocking {
+        val (id, _) = meeting("Weekly sync", "nothing special was said")
+        index.sync()
+        now += 1
+        db.speakerDao().upsertPerson(com.jyhklam.voi2tx.data.db.PersonEntity("p", "Ahmad Faisal", false, now, now, null))
+        db.speakerDao().insertSpeakers(listOf(com.jyhklam.voi2tx.data.db.MeetingSpeakerEntity(id, 1, "p", null, 1_000, "MANUAL", null)))
+        db.meetingDao().touchMeeting(id, now)
+        assertTrue(index.search("ahmad").hits.any { it.sourceId == id })
+    }
 }

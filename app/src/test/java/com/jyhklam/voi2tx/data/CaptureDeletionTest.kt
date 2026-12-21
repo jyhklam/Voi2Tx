@@ -192,6 +192,18 @@ class CaptureDeletionTest {
     }
 
     @Test
+    fun aDeletedMeetingsSpeakersGoAfterTheUndoWindow() = runBlocking {
+        val id = record()
+        db.meetingDao().insert(com.jyhklam.voi2tx.data.db.MeetingEntity(id, "MEETING", "Board", now, now, 0))
+        db.speakerDao().replaceSpeakers(id, listOf(com.jyhklam.voi2tx.data.db.MeetingSpeakerEntity(id, 1, null, ByteArray(8), 1_000, "AUTO", null)))
+        val d = deletion.delete(id, alsoLinked = false)
+        deletion.purgeFiles(d.at + CaptureDeletion.UNDO_WINDOW_MILLIS - 1)
+        assertEquals(1, db.speakerDao().speakers(id).size)
+        deletion.purgeFiles(d.at + CaptureDeletion.UNDO_WINDOW_MILLIS)
+        assertEquals(0, db.speakerDao().speakers(id).size)
+    }
+
+    @Test
     fun deletingAPhotoCaptureRemovesItsPhoto() = runBlocking {
         val id = captures.importPhoto(null, "image/jpeg") { ByteArray(500) { 2 }.inputStream() }!!
         val photo = captures.photoFile(db.captureDao().assetsFor(id).single().path)

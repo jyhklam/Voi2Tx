@@ -141,9 +141,14 @@ class SlidesExporter(
         val meeting = meetings.observe(captureId).first() ?: error("No meeting")
         val marks = meetings.observeMarks(captureId).first()
         val zone = db.captureDao().capture(captureId)?.zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+        val labels = labels()
+        val speakerRows = db.speakerDao().speakers(captureId)
+        val people = speakerRows.mapNotNull { it.personId }.distinct().mapNotNull { db.speakerDao().person(it) }
+        val names = com.jyhklam.voi2tx.speakers.SpeakerNames.of(speakerRows, people, meAsMe = false) { labels.unnamed.format(it) }
         val deck = SlidesBuilder.build(
             meeting, summary, marks, ::photo, modelName(row.modelRef),
-            Instant.ofEpochMilli(row.updatedAt).atZone(zone).toLocalDate(), labels(), zone,
+            Instant.ofEpochMilli(row.updatedAt).atZone(zone).toLocalDate(), labels, zone,
+            speakers = com.jyhklam.voi2tx.speakers.SpeakerNames.shares(speakerRows, names),
         )
         val date = Instant.ofEpochMilli(meeting.capturedAt).atZone(zone).toLocalDate()
         val saved = sink.save(fileName(meeting.title, date, sink::exists)) { PptxWriter.write(deck, it) }

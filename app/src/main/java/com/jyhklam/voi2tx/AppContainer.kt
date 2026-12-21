@@ -76,6 +76,8 @@ class AppContainer(context: Context) {
         },
         llm = llmEngine,
         embeddings = llmEngine,
+        speakerProblem = { com.jyhklam.voi2tx.speakers.SherpaRuntime.problem() },
+        speakerCheck = { task, file -> com.jyhklam.voi2tx.speakers.SherpaRuntime.check(task, file) },
     )
     /** Progress of the transcription running now, shown on Home. */
     val transcriptionProgress = com.jyhklam.voi2tx.stt.TranscriptionProgress()
@@ -88,7 +90,37 @@ class AppContainer(context: Context) {
         // Jobs claimed before this process existed were cut off when the app was killed: resume them now.
         processStartedAt = processStartedAt,
         progress = transcriptionProgress,
+        speakersReady = { speakersReady() },
     )
+
+    /** True when "Tell speakers apart" is on and both speaker models are installed and can run. */
+    private suspend fun speakersReady(): Boolean =
+        preferences.tellSpeakersApart.value && com.jyhklam.voi2tx.speakers.SherpaRuntime.problem() == null &&
+            models.active(ModelTask.SPEAKER_SEGMENTATION) != null && models.active(ModelTask.SPEAKER_VOICE) != null
+
+    val speakerProgress = com.jyhklam.voi2tx.speakers.SpeakerProgress()
+
+    /** Who spoke when in meetings (v1.2); on the phone only. */
+    val speakers by lazy {
+        com.jyhklam.voi2tx.speakers.SpeakerService(
+            database, MediaCodecAudioDecoder(),
+            audioFile = { id ->
+                database.captureDao().assetsFor(id).firstOrNull { it.kind == "AUDIO" && it.removedAt == null }
+                    ?.let { runCatching { storage.resolve(com.jyhklam.voi2tx.data.StorageRoot.valueOf(it.root), it.path) }.getOrNull() }
+                    ?.takeIf { it.isFile && it.length() > 0 }
+            },
+            engines = com.jyhklam.voi2tx.speakers.SpeakerEngineFactory {
+                val segmentation = models.active(ModelTask.SPEAKER_SEGMENTATION)
+                val voices = models.active(ModelTask.SPEAKER_VOICE)
+                if (segmentation == null || voices == null || com.jyhklam.voi2tx.speakers.SherpaRuntime.problem() != null) null
+                else com.jyhklam.voi2tx.speakers.SherpaSpeakerEngine(models.file(segmentation), models.file(voices), WhisperEngine.threadCount())
+            },
+            scheduler = workScheduler, progress = speakerProgress,
+            voiceModel = { models.active(ModelTask.SPEAKER_VOICE)?.let { "${it.modelId}@${it.version}" } },
+            processStartedAt = processStartedAt,
+            othersWaiting = { modelWaiters.get() > 0 },
+        )
+    }
     /** Deleting captures from Home, with Undo. */
     val captureDeletion = com.jyhklam.voi2tx.data.CaptureDeletion(
         database, storage, knowledge, tasks, workScheduler,
@@ -245,6 +277,38 @@ class AppContainer(context: Context) {
         othersWaiting = { modelWaiters.get() > 0 },
     )
 
+    /** Naming and fixing meeting speakers, and the People list (v1.2). */
+    val speakerNames by lazy {
+        com.jyhklam.voi2tx.speakers.SpeakerRepository(database, voiceModel = { models.active(ModelTask.SPEAKER_VOICE)?.let { "${it.modelId}@${it.version}" } })
+    }
+
+    /** Speakers on the meeting screen: finding, naming, and the one-time download offer. */
+    val speakerFeature by lazy {
+        val installed = kotlinx.coroutines.flow.combine(
+            models.observeActive(ModelTask.SPEAKER_SEGMENTATION), models.observeActive(ModelTask.SPEAKER_VOICE),
+        ) { a, b -> a != null && b != null && com.jyhklam.voi2tx.speakers.SherpaRuntime.problem() == null }
+        com.jyhklam.voi2tx.speakers.SpeakerFeature(
+            names = speakerNames,
+            service = { speakers },
+            progress = speakerProgress.current,
+            available = kotlinx.coroutines.flow.combine(preferences.tellSpeakersApart, installed) { on, ok -> on && ok },
+            offerDownload = kotlinx.coroutines.flow.combine(preferences.tellSpeakersApart, preferences.speakerOfferDismissed, installed) { on, dismissed, ok ->
+                on && !dismissed && !ok && com.jyhklam.voi2tx.speakers.SherpaRuntime.problem() == null
+            },
+            download = { downloadSpeakerModels() },
+            dismissOffer = preferences::dismissSpeakerOffer,
+        )
+    }
+
+    /** Downloads both speaker models (they work only together). */
+    suspend fun downloadSpeakerModels() {
+        for (task in listOf(ModelTask.SPEAKER_SEGMENTATION, ModelTask.SPEAKER_VOICE)) {
+            if (models.active(task) != null) continue
+            val entry = com.jyhklam.voi2tx.models.ModelCatalog.all.first { it.task == task && it.recommended }
+            runCatching { models.requestDownload(entry.modelId, entry.packageVersion, preferences.wifiOnly.value) }
+        }
+    }
+
     /** Sends a summary's to-dos to Tasks when the person taps. */
     val summaryTasks = com.jyhklam.voi2tx.data.SummaryTasks(database, tasks)
 
@@ -281,6 +345,9 @@ class AppContainer(context: Context) {
             hoursMinutes = t(com.jyhklam.voi2tx.R.string.length_hours),
             writtenBy = t(com.jyhklam.voi2tx.R.string.slides_written_by),
             mistakes = t(com.jyhklam.voi2tx.R.string.slides_mistakes),
+            agreedBy = t(com.jyhklam.voi2tx.R.string.slides_agreed_by),
+            speakers = t(com.jyhklam.voi2tx.R.string.slides_speakers),
+            unnamed = t(com.jyhklam.voi2tx.R.string.speaker_n),
         )
     }
 

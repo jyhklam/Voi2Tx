@@ -27,6 +27,8 @@ data class SummaryItem(
     val toMillis: Long? = null,
     /** The task made from this to-do, if the person added it to Tasks. */
     val taskId: String? = null,
+    /** A decision's speakers who agreed to it, by name or "Speaker N" (v1.2). */
+    val agreedBy: List<String> = emptyList(),
 )
 
 /** A branch of the mind map: a topic and up to three short points. */

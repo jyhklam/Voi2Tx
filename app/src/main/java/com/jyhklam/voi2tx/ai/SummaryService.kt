@@ -160,7 +160,9 @@ class SummaryService(
             val type = runCatching { MeetingType.valueOf(meeting.type) }.getOrDefault(MeetingType.OTHER)
             val row = ensureRow(captureId)
             val language = runCatching { SummaryLanguage.valueOf(row.language) }.getOrDefault(SummaryLanguage.AS_SPOKEN)
-            val parts = SummaryContract.parts(lines, partBudget)
+            // v1.2: lines carry speaker names when the meeting's speakers were found.
+            val names = speakerNames(captureId).takeIf { lines.any { it.speaker != null } }.orEmpty()
+            val parts = SummaryContract.parts(lines, partBudget, names)
             val done = if (row.transcriptVersion == transcript.version && row.partCount == parts.size) decodeParts(row.partsJson) else linkedMapOf()
             var current = row.copy(partCount = parts.size, transcriptVersion = transcript.version, partsJson = encodeParts(done), updatedAt = clock())
             dao.upsert(current)
@@ -179,7 +181,7 @@ class SummaryService(
                 if (cancelled(job)) return Outcome.SKIPPED
                 first = false
                 report(SummaryRun(captureId, part.index + 1, parts.size))
-                done[part.index] = summarise(provider, type, language, part, parts.size, lines, isStopped)
+                done[part.index] = summarise(provider, type, language, part, parts.size, lines, names, isStopped)
                 if (cancelled(job)) return Outcome.SKIPPED
                 current = current.copy(partsJson = encodeParts(done), updatedAt = clock())
                 dao.upsert(current)
@@ -237,10 +239,11 @@ class SummaryService(
      */
     private suspend fun summarise(
         provider: LlmProvider, type: MeetingType, language: SummaryLanguage, part: SummaryPart, count: Int,
-        lines: List<TranscriptLine>, isStopped: () -> Boolean, split: Boolean = true,
+        lines: List<TranscriptLine>, names: Map<Int, String>, isStopped: () -> Boolean, split: Boolean = true,
     ): MeetingSummary {
         try {
-            return SummaryContract.parsePart(provider.complete(SummaryContract.partPrompt(type, language, part, count), isStopped), type, part)
+            val prompt = SummaryContract.partPrompt(type, language, part, count, withSpeakers = names.isNotEmpty())
+            return SummaryContract.parsePart(provider.complete(prompt, isStopped), type, part)
         } catch (_: SummaryInvalidException) {
             // Cut off or malformed: split below.
         } catch (e: ProviderException) {
@@ -249,13 +252,21 @@ class SummaryService(
         if (!split) return skipped(part)
         val inPart = lines.filter { it.startMillis >= part.fromMillis && it.startMillis <= part.toMillis }
         val halves = if (inPart.size >= 2) {
-            listOf(inPart.take(inPart.size / 2), inPart.drop(inPart.size / 2)).flatMap { SummaryContract.parts(it, partBudget) }
+            listOf(inPart.take(inPart.size / 2), inPart.drop(inPart.size / 2)).flatMap { SummaryContract.parts(it, partBudget, names) }
         } else {
-            SummaryContract.parts(inPart, (partBudget / 2).coerceAtLeast(1))
+            SummaryContract.parts(inPart, (partBudget / 2).coerceAtLeast(1), names)
         }.map { it.copy(index = part.index) }
-        val results = halves.map { h -> summarise(provider, type, language, h, count, lines, isStopped, split = false) }
+        val results = halves.map { h -> summarise(provider, type, language, h, count, lines, names, isStopped, split = false) }
         val written = results.filter { it.skippedParts.isEmpty() }
         return if (written.isEmpty()) skipped(part) else SummaryContract.merge(type, written, null)
+    }
+
+    /** Speaker names for the prompt: names, "Me" for the person, "Speaker N" for the rest. */
+    private suspend fun speakerNames(captureId: String): Map<Int, String> {
+        val speakers = db.speakerDao().speakers(captureId)
+        if (speakers.isEmpty()) return emptyMap()
+        val people = speakers.mapNotNull { it.personId }.distinct().mapNotNull { db.speakerDao().person(it) }
+        return com.jyhklam.voi2tx.speakers.SpeakerNames.of(speakers, people, meAsMe = true) { "Speaker $it" }
     }
 
     private fun skipped(part: SummaryPart) = MeetingSummary("", emptyMap(), emptyList(), skippedParts = listOf(part.index + 1))
