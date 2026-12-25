@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+
+- Editing or typing a note: Cancel and Save are now at the top right, next to the heading, so a long note never pushes them off the screen. A long note scrolls inside its box.
+
 ## 1.2.1
 
 Long transcriptions carry on after you leave the app.

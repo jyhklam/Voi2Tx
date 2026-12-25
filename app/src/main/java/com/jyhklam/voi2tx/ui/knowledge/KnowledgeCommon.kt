@@ -265,11 +265,19 @@ fun EntryComposerSheet(
     var title by rememberSaveable { mutableStateOf(initialTitle) }
     var body by rememberSaveable { mutableStateOf(initialBody) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        // Inside the sheet, so the text box exists before it is focused.
+        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
         Column(Modifier.fillMaxWidth().padding(16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(heading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            // Cancel and Save sit beside the heading: a long note never pushes them off the screen.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(heading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cancel)) }
+                Button(onClick = { onSave(type, title, body) }, enabled = body.isNotBlank() || title.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.save))
+                }
+            }
             if (showType) TypeChips(type, { type = it }, types)
             if (showTitle) {
                 OutlinedTextField(
@@ -280,16 +288,13 @@ fun EntryComposerSheet(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            // A long note scrolls inside its box instead of growing past the screen.
             OutlinedTextField(
                 value = body,
                 onValueChange = { body = it },
                 placeholder = { Text(stringResource(R.string.type_hint)) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp).focusRequester(focus),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 360.dp).focusRequester(focus),
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-                Button(onClick = { onSave(type, title, body) }, enabled = body.isNotBlank() || title.isNotBlank()) { Text(stringResource(R.string.save)) }
-            }
         }
     }
 }
